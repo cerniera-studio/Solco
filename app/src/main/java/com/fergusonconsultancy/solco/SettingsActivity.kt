@@ -17,6 +17,7 @@ import com.cerniera.kit.Fold
 import com.cerniera.kit.Kit
 import com.cerniera.kit.Row
 import com.cerniera.kit.Screen
+import com.cerniera.kit.Tier
 import com.cerniera.kit.Toggle
 import com.cerniera.kit.doctrineCard
 import com.cerniera.kit.endValue
@@ -90,7 +91,7 @@ class SettingsActivity : Activity() {
         val root = stage.build()
 
         // Style: each one a different force. Rows of two, each large enough to read its grain
-        screen.section("Style")
+        screen.section("Style", Tier.APP)
         Style.values().sortedBy { it.title }.chunked(2).forEachIndexed { r, pair ->
             val styleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             pair.forEachIndexed { i, s ->
@@ -119,8 +120,34 @@ class SettingsActivity : Activity() {
         ormaCard = Card(this).apply { row(ormaRow) }
         screen.add(ormaCard, px(16))
 
+        // The sky: the moon, the night and where they are read for
+        screen.section("Sky", Tier.APP)
+        lunaNote = text("", 13f, Kit.MUTED)
+        screen.add(Card(this).apply {
+            row(Row(this@SettingsActivity, "True moon phase", "At night the disc shows tonight's moon instead of a full circle.",
+                Toggle(this@SettingsActivity, Prefs.luna(this@SettingsActivity)) { Prefs.setLuna(this@SettingsActivity, it); repaintAll() }))
+            row(Row(this@SettingsActivity, "Notturno", "After dusk, the real night: the moon where it is and tilted as it is, gone when it has set, and the bright planets as sparks.",
+                Toggle(this@SettingsActivity, Prefs.notturno(this@SettingsActivity)) { Prefs.setNotturno(this@SettingsActivity, it); repaintAll(); showNight() }))
+        })
+        screen.add(lunaNote.apply { setPadding(px(4), px(10), 0, 0) })
+        // Where the sun and moon are read for: the phone's place, or Leeds until location is allowed
+        placeValue = endValue("", Kit.CHAMPAGNE)
+        placeRow = Row(this, "Sky over", "", placeValue) { askPlace() }
+        screen.add(Card(this).apply { row(placeRow) }, px(16))
+        // Sipario, the second wallpaper in this app
+        screen.section("Also here", Tier.APP)
+        screen.add(Card(this).apply {
+            row(Row(this@SettingsActivity, "Sipario", "Five scenes. Folded, a quiet one; unfold, and the rest of the story.",
+                endValue("Open", Kit.CHAMPAGNE)) { startActivity(Intent(this@SettingsActivity, SiparioActivity::class.java)) })
+        })
+
+        // Copertina (26 Nov 2026): the sleeve's colours while music plays; Show me plays five made-up sleeves
+        screen.section("Copertina", Tier.FAMILY)
+        screen.add(copertinaCard { showSleeves() })
+
+
         // Finish: rows of three
-        screen.section("Finish")
+        screen.section("Finish", Tier.LOOK)
         Finish.values().sortedBy { it.title }.chunked(3).forEachIndexed { r, trio ->
             val finishRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             trio.forEachIndexed { i, f ->
@@ -134,35 +161,16 @@ class SettingsActivity : Activity() {
             screen.add(finishRow, if (r > 0) px(12) else 0)
         }
 
-        // Light and motion
-        screen.section("Light and motion")
-        lunaNote = text("", 13f, Kit.MUTED)
-        screen.add(Card(this).apply {
-            row(Row(this@SettingsActivity, "True moon phase", "At night the disc shows tonight's moon instead of a full circle.",
-                Toggle(this@SettingsActivity, Prefs.luna(this@SettingsActivity)) { Prefs.setLuna(this@SettingsActivity, it); repaintAll() }))
-            row(Row(this@SettingsActivity, "Notturno", "After dusk, the real night: the moon where it is and tilted as it is, gone when it has set, and the bright planets as sparks.",
-                Toggle(this@SettingsActivity, Prefs.notturno(this@SettingsActivity)) { Prefs.setNotturno(this@SettingsActivity, it); repaintAll(); showNight() }))
-        })
-        screen.add(lunaNote.apply { setPadding(px(4), px(10), 0, 0) })
-        // Where the sun and moon are read for: the phone's place, or Leeds until location is allowed
-        placeValue = endValue("", Kit.CHAMPAGNE)
-        placeRow = Row(this, "Sky over", "", placeValue) { askPlace() }
-        screen.add(Card(this).apply { row(placeRow) }, px(16))
+
         // Concentrato and its choices; Show me plays a fast fold on the wallpaper above
-        screen.add(concentratoCard("A fast fold leaves the bands emptier for a moment, then they fill back in.") { showFlick() }, px(16))
-        // Copertina (26 Nov 2026): the sleeve's colours while music plays; Show me plays five made-up sleeves
-        screen.add(copertinaCard { showSleeves() }, px(16))
+        screen.section("Motion", Tier.LOOK)
+        screen.add(concentratoCard("A fast fold leaves the bands emptier for a moment, then they fill back in.") { showFlick() })
 
-        // Sipario, the second wallpaper in this app
-        screen.section("Also here")
-        screen.add(Card(this).apply {
-            row(Row(this@SettingsActivity, "Sipario", "Five scenes. Folded, a quiet one; unfold, and the rest of the story.",
-                endValue("Open", Kit.CHAMPAGNE)) { startActivity(Intent(this@SettingsActivity, SiparioActivity::class.java)) })
-        })
-
-        // Diagnostics and the doctrine, folded away
+        // Diagnostics (technical) and the doctrine (notes), folded away at the foot, folded away
         diag = text("", 12.5f, Kit.MUTED)
+        screen.order.at("Diagnostics", Tier.TECHNICAL)
         screen.add(Fold(this, "Diagnostics", "What the wallpaper has seen on this phone").apply { body.addView(diag) }, px(30))
+        screen.order.at("Doctrine", Tier.NOTES)
         screen.add(doctrineCard(DOCTRINE_NOTES), px(12))
 
         setContentView(root)
