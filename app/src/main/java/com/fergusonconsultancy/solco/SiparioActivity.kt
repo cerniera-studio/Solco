@@ -23,7 +23,6 @@ import com.cerniera.kit.Kit
 import com.cerniera.kit.Row
 import com.cerniera.kit.Screen
 import com.cerniera.kit.Toggle
-import com.cerniera.kit.doctrineCard
 import com.cerniera.kit.primary
 import com.cerniera.kit.px
 import com.cerniera.kit.rounded
@@ -32,8 +31,8 @@ import kotlin.math.min
 
 /**
  * Sipario's one screen, on the Kit: the scene live with a way to watch it unfold and its one main
- * action, the five scenes as painted tiles, one switch. Diagnostics and the doctrine fold away at
- * the foot. Laid out for every shape of the phone by [Stage].
+ * action, the five scenes as painted tiles, one switch. How it works folds under the one line,
+ * diagnostics at the foot. Laid out for every shape of the phone by [Stage].
  */
 class SiparioActivity : Activity() {
 
@@ -69,6 +68,9 @@ class SiparioActivity : Activity() {
         screen.add(text("Folded, a quiet scene. Unfold, and the door swings away from what was standing beside it.", 14.5f, Kit.MUTED).apply {
             setPadding(px(4), px(8), 0, px(14))
         })
+        // How it works (30 Nov 2026): folded, under the one line. It used to sit at the foot inside the
+        // doctrine card; the doctrine itself now lives on the studio's site only.
+        screen.add(howItWorks("The scenes, a fast fold, and when they move", DOCTRINE_NOTES), px(4))
         val stage = Stage(this, screen)
         builtWide = stage.wide
 
@@ -109,7 +111,6 @@ class SiparioActivity : Activity() {
 
         diag = text("", 12.5f, Kit.MUTED)
         screen.add(Fold(this, "Diagnostics", "What the wallpaper has seen on this phone").apply { body.addView(diag) }, px(30))
-        screen.add(doctrineCard(DOCTRINE_NOTES), px(12))
 
         setContentView(root)
         window.decorView.setBackgroundColor(Kit.GROUND)
@@ -180,11 +181,11 @@ class SiparioActivity : Activity() {
     }
 
     companion object {
-        /** How Sipario answers each principle, under the doctrine at the foot of its Settings. */
+        /** How it works, folded under the one line at the top of its Settings. */
         val DOCTRINE_NOTES = listOf(
-            "The monolithic membrane" to "Each scene is one world across both screens: a touch on one half can move something on the other.",
-            "Concentrato" to "A fast fold plays the arrival a third quicker with a quarter of the ornament. The trajectory stays.",
-            "Giulietta" to "No controls on the scenes. Folded, a quiet scene; unfolding adds the rest of the story and never zooms.",
+            "One world" to "Each scene is one world across both screens: a touch on one half can move something on the other.",
+            "A fast fold" to "A fast fold plays the arrival a third quicker with a quarter of the ornament. The trajectory stays.",
+            "Nothing to press" to "No controls on the scenes. Folded, a quiet scene; unfolding adds the rest of the story and never zooms.",
             "Nothing moves at rest" to "A scene draws on a fold, a touch, or a minute's change of light, and is still otherwise.",
         )
     }

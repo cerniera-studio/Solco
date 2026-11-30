@@ -19,7 +19,6 @@ import com.cerniera.kit.Row
 import com.cerniera.kit.Screen
 import com.cerniera.kit.Tier
 import com.cerniera.kit.Toggle
-import com.cerniera.kit.doctrineCard
 import com.cerniera.kit.endValue
 import com.cerniera.kit.eyebrow
 import com.cerniera.kit.primary
@@ -29,8 +28,8 @@ import com.cerniera.kit.text
 
 /**
  * Solco's one screen, on the Kit. The wallpaper live with its one main action, choices as painted
- * tiles, two switches. Options appear only where they apply; diagnostics and the doctrine fold
- * away at the foot. Laid out for every shape of the phone by [Stage].
+ * tiles, two switches. Options appear only where they apply; How it works folds
+ * under the one line, diagnostics at the foot. Laid out for every shape of the phone by [Stage].
  */
 class SettingsActivity : Activity() {
 
@@ -76,6 +75,9 @@ class SettingsActivity : Activity() {
         screen.add(text("Grain and light that move only when something moves them.", 14.5f, Kit.MUTED).apply {
             setPadding(px(4), px(8), 0, px(14))
         })
+        // How it works (30 Nov 2026): folded, under the one line. It used to sit at the foot inside the
+        // doctrine card; the doctrine itself now lives on the studio's site only.
+        screen.add(howItWorks("The grain, a fast fold, and what you can read in it", DOCTRINE_NOTES), px(4))
         val stage = Stage(this, screen)
         builtWide = stage.wide
 
@@ -166,12 +168,10 @@ class SettingsActivity : Activity() {
         screen.section("Motion", Tier.LOOK)
         screen.add(concentratoCard("A fast fold leaves the bands emptier for a moment, then they fill back in.") { showFlick() })
 
-        // Diagnostics (technical) and the doctrine (notes), folded away at the foot, folded away
+        // Diagnostics (technical), folded away at the foot
         diag = text("", 12.5f, Kit.MUTED)
         screen.order.at("Diagnostics", Tier.TECHNICAL)
         screen.add(Fold(this, "Diagnostics", "What the wallpaper has seen on this phone").apply { body.addView(diag) }, px(30))
-        screen.order.at("Doctrine", Tier.NOTES)
-        screen.add(doctrineCard(DOCTRINE_NOTES), px(12))
 
         setContentView(root)
         window.decorView.setBackgroundColor(Kit.GROUND)
@@ -353,12 +353,22 @@ class SettingsActivity : Activity() {
     companion object {
         private const val REQ_PLACE = 7
         private const val REQ_STEPS = 8
-        /** How Solco answers each principle, under the doctrine at the foot of Settings. */
+        /** How it works, folded under the one line at the top of Settings. */
         val DOCTRINE_NOTES = listOf(
-            "The monolithic membrane" to "The grain is one body: a finger pushes the grain under it, and the grain around it yields and follows, then everything springs home.",
-            "Concentrato" to "A fast fold leaves the bands emptier for a moment, so only the swing's trajectory reads; they fill back in as the grain settles.",
-            "Giulietta" to "Nothing on the wallpaper is a control. The sun or moon, the battery's tide and the day's ring are read from the grain itself.",
+            "One body of grain" to "The grain is one body: a finger pushes the grain under it, and the grain around it yields and follows, then everything springs home.",
+            "A fast fold" to "A fast fold leaves the bands emptier for a moment, so only the swing's trajectory reads; they fill back in as the grain settles.",
+            "Nothing to press" to "Nothing on the wallpaper is a control. The sun or moon, the battery's tide and the day's ring are read from the grain itself.",
             "Nothing moves at rest" to "Frames are drawn only when a fold, a finger, the minute, the battery, the weather or a step moves something.",
         )
     }
 }
+
+/** How it works (30 Nov 2026): a folded card of plain notes, near the top of the page. */
+fun android.content.Context.howItWorks(sub: String, notes: List<Pair<String, String>>): android.view.View =
+    com.cerniera.kit.Fold(this, "How it works", sub).apply {
+        val ctx = this@howItWorks
+        notes.forEachIndexed { i, (name, words) ->
+            body.addView(ctx.text(name, 15f, Kit.INK, 500), android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.px(if (i == 0) 2 else 14) })
+            body.addView(ctx.text(words, 13.5f, Kit.MUTED, 400), android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.px(3) })
+        }
+    }
