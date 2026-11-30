@@ -75,9 +75,6 @@ class SettingsActivity : Activity() {
         screen.add(text("Grain and light that move only when something moves them.", 14.5f, Kit.MUTED).apply {
             setPadding(px(4), px(8), 0, px(14))
         })
-        // How it works (30 Nov 2026): folded, under the one line. It used to sit at the foot inside the
-        // doctrine card; the doctrine itself now lives on the studio's site only.
-        screen.add(howItWorks("The grain, a fast fold, and what you can read in it", DOCTRINE_NOTES), px(4))
         val stage = Stage(this, screen)
         builtWide = stage.wide
 
@@ -93,6 +90,11 @@ class SettingsActivity : Activity() {
         val root = stage.build()
 
         // Style: each one a different force. Rows of two, each large enough to read its grain
+        // How it works (30 Nov 2026): folded, first under the preview and its action, which must stay
+        // in view in every window (above them, it pushed the action out of a narrow pop-up). It used
+        // to sit at the foot inside the doctrine card; the doctrine now lives on the site only.
+        screen.add(howItWorks("The grain, a fast fold, and what you can read in it", DOCTRINE_NOTES), px(22))
+
         screen.section("Style", Tier.APP)
         Style.values().sortedBy { it.title }.chunked(2).forEachIndexed { r, pair ->
             val styleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }

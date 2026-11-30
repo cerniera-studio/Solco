@@ -68,9 +68,6 @@ class SiparioActivity : Activity() {
         screen.add(text("Folded, a quiet scene. Unfold, and the door swings away from what was standing beside it.", 14.5f, Kit.MUTED).apply {
             setPadding(px(4), px(8), 0, px(14))
         })
-        // How it works (30 Nov 2026): folded, under the one line. It used to sit at the foot inside the
-        // doctrine card; the doctrine itself now lives on the studio's site only.
-        screen.add(howItWorks("The scenes, a fast fold, and when they move", DOCTRINE_NOTES), px(4))
         val stage = Stage(this, screen)
         builtWide = stage.wide
 
@@ -91,6 +88,11 @@ class SiparioActivity : Activity() {
         folded = text("", 14f, Kit.MUTED).apply { setPadding(px(4), 0, 0, 0) }
         unfolded = text("", 14f, Kit.MUTED).apply { setPadding(px(4), px(6), 0, 0) }
         screen.add(name); screen.add(folded); screen.add(unfolded)
+
+        // How it works (30 Nov 2026): folded, first under the preview and its action, which must stay
+        // in view in every window (above them, it pushed the action out of a narrow pop-up). It used
+        // to sit at the foot inside the doctrine card; the doctrine now lives on the site only.
+        screen.add(howItWorks("The scenes, a fast fold, and when they move", DOCTRINE_NOTES), px(22))
 
         // The five scenes, each a still of its cover screen
         screen.section("Scene")
