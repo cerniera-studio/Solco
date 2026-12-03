@@ -36,6 +36,7 @@ class SettingsActivity : Activity() {
     private lateinit var preview: PreviewView
     private val styleTiles = ArrayList<Pair<Style, PictureTile>>()
     private val finishTiles = ArrayList<Pair<Finish, PictureTile>>()
+    private lateinit var styleName: TextView
     private lateinit var styleNote: TextView
     private lateinit var placeRow: Row
     private lateinit var placeValue: TextView
@@ -84,9 +85,16 @@ class SettingsActivity : Activity() {
         preview = PreviewView(this, aspect, display?.rotation ?: 0)
         stage.add(preview)
         stage.add(text("Touch the grain.", 12.5f, Kit.MUTED).apply { gravity = Gravity.CENTER_HORIZONTAL }, px(12))
+        // What the chosen style shows, straight under the picture of it (3 Dec 2026): the name, then
+        // what puts the grain where it is. Held at the tallest style's height, so choosing another
+        // never makes the wallpaper or its action jump.
+        styleName = text(Prefs.style(this).title, 15f, Kit.CHAMPAGNE, 500).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        stage.add(styleName, px(16), fill = true)
+        styleNote = StyleNote(this, Prefs.style(this).note)
+        stage.add(styleNote, px(4), fill = true)
         // The one main action, under the wallpaper it sets, so it is in reach in every shape
         action = primary("Set as wallpaper") { setWallpaper() }
-        stage.add(action, px(16), fill = true)
+        stage.add(action, px(18), fill = true)
         val root = stage.build()
 
         // Style: each one a different force. Rows of two, each large enough to read its grain
@@ -104,12 +112,10 @@ class SettingsActivity : Activity() {
                 styleTiles += s to t
                 styleRow.addView(t, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) leftMargin = px(12) })
             }
-            // Nine styles, two by two, in alphabetical order
+            // Eight styles, two by two, in alphabetical order
             if (pair.size < 2) styleRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { leftMargin = px(12) })
             screen.add(styleRow, if (r > 0) px(14) else 0)
         }
-        styleNote = text(Prefs.style(this).note, 13.5f, Kit.MUTED).apply { setPadding(px(2), px(14), 0, 0) }
-        screen.add(styleNote)
 
         // Tronco's record, only when Tronco is chosen
         troncoCount = endValue("", Kit.CHAMPAGNE)
@@ -257,6 +263,7 @@ class SettingsActivity : Activity() {
         Prefs.setStyle(this, s)
         styleTiles.forEach { (k, t) -> t.refresh(k == s, false) }
         finishTiles.forEach { (_, t) -> t.refresh(t.chosen, true) }
+        styleName.text = s.title
         styleNote.text = s.note
         syncTronco()
         syncOrma()
@@ -374,3 +381,34 @@ fun android.content.Context.howItWorks(sub: String, notes: List<Pair<String, Str
             body.addView(ctx.text(words, 13.5f, Kit.MUTED, 400), android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = ctx.px(3) })
         }
     }
+
+/**
+ * The chosen style's note under the live wallpaper (3 Dec 2026). Centred like the picture above it and
+ * kept to a readable measure; always as tall as the longest note at this width, so the wallpaper and
+ * Set as wallpaper stay where they are whichever style is chosen. In a window too short for it (a small
+ * pop-up), it steps aside so the action stays in view; the style's name stays.
+ */
+class StyleNote(c: android.content.Context, note: String) : TextView(c), Yields {
+    init {
+        text = note
+        textSize = 13.5f
+        setTextColor(Kit.MUTED)
+        gravity = Gravity.CENTER_HORIZONTAL
+        setLineSpacing(0f, 1.12f)
+        val side = c.px(6)
+        setPadding(side, 0, side, 0)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val avail = MeasureSpec.getSize(widthMeasureSpec)
+        val cap = context.px(420)
+        val w = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) cap else minOf(avail, cap)
+        val inner = (w - paddingLeft - paddingRight).coerceAtLeast(1)
+        val tallest = Style.values().maxOf { s ->
+            android.text.StaticLayout.Builder.obtain(s.note, 0, s.note.length, paint, inner)
+                .setLineSpacing(lineSpacingExtra, lineSpacingMultiplier).setIncludePad(includeFontPadding).build().height
+        }
+        super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), heightMeasureSpec)
+        setMeasuredDimension(w, maxOf(measuredHeight, tallest + paddingTop + paddingBottom))
+    }
+}

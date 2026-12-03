@@ -98,7 +98,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         if (s.style == Style.SENTIERO && Trail.version != builtTrail && !tracking) dirtyBuild = true
         // Orma: a new day smooths the sand; new steps press new prints (relaid on the minute, never mid-step)
         if (s.style == Style.ORMA && (LocalDate.now() != builtDay || Steps.count(ctx) / 25 != builtSteps / 25)) dirtyBuild = true
-        // Pioggia: a new reading of the weather
+        // Deserto and Orma: a new reading of the weather
         if (s.style.readsWeather && (Weather.now(ctx)?.at ?: 0L) != builtWx) dirtyBuild = true
         // Copertina: the sleeve's colours (or the strength) changed since the grain was coloured
         if (Copertina.read(ctx) != builtCopertina) { dirtyBuild = true; dirtySky = true }
@@ -159,7 +159,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
     @Volatile var preview = false
     fun locked(v: Boolean) { locked = v }
 
-    /** What the last build was laid from: Pioggia's reading and Sentiero's trail. */
+    /** What the last build was laid from: the weather reading and Sentiero's trail. */
     @Volatile private var builtWx = 0L
     @Volatile private var builtTrail = -1
     @Volatile private var builtSteps = -1

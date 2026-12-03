@@ -8,7 +8,7 @@ import java.time.LocalTime
  * Orma's wind (28 Nov 2026): how hard the real wind has worked the sand through today, hour by
  * hour, so the prints soften as much as the day's weather would soften them, not on a fixed timer.
  *
- * Each weather reading (the one Pioggia and Deserto share) is put in the hour it was taken, keeping
+ * Each weather reading (the one Deserto also reads) is put in the hour it was taken, keeping
  * the strongest of the hour. Readings are made only while a weather style is on screen, so an hour
  * with none takes the nearest reading before it (or, early in the day, the first after it), and a
  * day with no reading at all is taken as calm. Kept on the phone, today only.

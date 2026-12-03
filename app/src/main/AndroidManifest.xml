@@ -6,7 +6,7 @@
 
     <!-- The sun and moon for where the phone is. Coarse only, and only read while Settings is open. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <!-- Pioggia (24 Nov 2026): the weather from Open-Meteo. Granted at install; no prompt -->
+    <!-- The weather from Open-Meteo, for Deserto's and Orma's wind (24 Nov 2026). Granted at install; no prompt -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Orma (27 Nov 2026): today's steps from the phone's own step counter. Asked for only when Orma is chosen; kept on the phone -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
