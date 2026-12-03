@@ -205,6 +205,9 @@ interface Fits { var maxH: Int }
  * the screen allows, with its action beneath, and the choices scroll beside it. Either way the
  * wallpaper and the action are in view at rest; only the choices sit below the fold.
  */
+/** Under the live view, something that steps aside in a window too short to keep the main action in view. */
+interface Yields
+
 class Stage(private val a: Activity, val screen: Screen) {
     val wide: Boolean = wideFor(a.resources.configuration)
 
@@ -252,7 +255,12 @@ class Stage(private val a: Activity, val screen: Screen) {
             val over = p[1] + last.height - limit
             // From the live view's height as drawn (often set by the width, under its cap)
             val now = (fits as View).height
-            if (over > 0 && now - over >= a.px(120)) { fits.maxH = now - over; stage.requestLayout() }
+            if (over <= 0) return@addOnGlobalLayoutListener
+            if (now - over >= a.px(120)) { fits.maxH = now - over; stage.requestLayout(); return@addOnGlobalLayoutListener }
+            // The live view can't give enough without becoming too small: what may step aside does (3 Dec 2026)
+            val step = (0 until stage.childCount).map { stage.getChildAt(it) }.firstOrNull { it is Yields && it.visibility != View.GONE }
+            if (step != null) { step.visibility = View.GONE; stage.requestLayout() }
+            else if (now > a.px(120)) { fits.maxH = a.px(120); stage.requestLayout() }
         }
     }
 

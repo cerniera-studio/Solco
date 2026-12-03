@@ -385,9 +385,10 @@ fun android.content.Context.howItWorks(sub: String, notes: List<Pair<String, Str
 /**
  * The chosen style's note under the live wallpaper (3 Dec 2026). Centred like the picture above it and
  * kept to a readable measure; always as tall as the longest note at this width, so the wallpaper and
- * Set as wallpaper stay where they are whichever style is chosen.
+ * Set as wallpaper stay where they are whichever style is chosen. In a window too short for it (a small
+ * pop-up), it steps aside so the action stays in view; the style's name stays.
  */
-class StyleNote(c: android.content.Context, note: String) : TextView(c) {
+class StyleNote(c: android.content.Context, note: String) : TextView(c), Yields {
     init {
         text = note
         textSize = 13.5f
