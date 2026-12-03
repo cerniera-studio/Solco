@@ -36,7 +36,7 @@ class Scene(
     rotation: Int = 0,
     /** The sky: the sun or moon that lights Deserto and Orma, and Notturno's night. */
     sky: SkyState? = null,
-    /** Pioggia: the weather outside now; without it, an overcast haze. Deserto and Orma read its wind. */
+    /** The weather outside now: Deserto and Orma read its wind. */
     private val weather: Wx? = null,
     /** Stagione: the year's daylight here, one value a day, and today. */
     private val season: Season? = null,
@@ -61,7 +61,7 @@ class Scene(
      * surface is a turned one; the display's rotation says which way. Tiles are never turned.
      */
     val quarter: Int = if (coverOverride != null || w <= h) 0 else if (rotation == 3) 3 else 1
-    private val turned = quarter != 0 && style != Style.MAREA && style != Style.PIOGGIA && style != Style.DESERTO
+    private val turned = quarter != 0 && style != Style.MAREA && style != Style.DESERTO
     /** The glass's own upright size, in which the hinge styles are laid out before turning. */
     private val gw: Int = if (turned) h else w
     private val gh: Int = if (turned) w else h
@@ -136,7 +136,6 @@ class Scene(
         Style.TRONCO -> genTronco()
         Style.MAREA -> genMarea()
         Style.DELTA -> genDelta()
-        Style.PIOGGIA -> genPioggia()
         Style.STAGIONE -> genStagione()
         Style.SENTIERO -> genSentiero()
         Style.DESERTO -> genDeserto()
@@ -350,7 +349,7 @@ class Scene(
     }
 
     /**
-     * Deserto's plume (28 Nov 2026): the real wind outside, from Pioggia's reading, lifting sand off the
+     * Deserto's plume (28 Nov 2026): the real wind outside, from the weather reading, lifting sand off the
      * crest. Its part across the view sets the side it streams to (east to the right, as on a map) and,
      * past about 5 m/s, when dry sand starts to move, its strength and reach. Stippled from the
      * silhouette downwind, densest at the lip and thinning as it rises and spreads, so the crest
@@ -396,155 +395,6 @@ class Scene(
         val s = deserSky
         if (s.isEmpty()) return h * .5f
         return s[(x / deserCell).toInt().coerceIn(0, s.size - 1)]
-    }
-
-    // ---- Pioggia: the weather outside, drawn as a long exposure ----
-    /**
-     * Pioggia (24 Nov 2026). The rain falling now where the phone is, as a long-exposure photograph
-     * draws it: still streaks, slanted by the real wind and as long as the rain is hard. Drizzle is
-     * fine and sparse, a downpour dense; snow lies as soft clumps blown further by the same wind; a
-     * dry sky is a haze as heavy as its cloud, thickest at the top. Where drops land, rings on the
-     * floor. In a thunderstorm, one fork in the accent. Laid out by gravity, like Marea, so the rain
-     * falls down the view whichever way the phone is held; east is to the right, as on a map.
-     *
-     * Puddles (28 Nov 2026): the floor holds as much standing water as has fallen here since midnight.
-     * A damp morning leaves a few small pools; a wet day joins them into a sheet. They stay after the
-     * rain stops, still and level, and dry away at midnight.
-     */
-    private fun genPioggia(): Int {
-        val wx = weather ?: Wx.OVERCAST
-        val rng = Rng(113)
-        // As much weather per square dp on every screen as on the cover, which it was judged on
-        val area = (w / dp) * (h / dp) / 395_000f
-        var k = 0
-        fun put(x: Float, y: Float, c: Int): Boolean {
-            if (k >= cap) return false
-            if (x < 0f || y < 0f || x >= w || y >= h) return true
-            hx[k] = x; hy[k] = y; col[k] = c.toByte(); hash[k] = rng.next(); k++
-            return true
-        }
-        // Cloud: a haze as heavy as the cover, heaviest at the top, as overcast is
-        val haze = (cap * .10f * wx.cloud / 100f).toInt()
-        repeat(haze) { put(rng.next() * w, rng.next().pow(1.8f) * h, 2) }
-        // Fog lies in level bands across the view
-        if (wx.code == 45 || wx.code == 48) {
-            val bands = (cap * .12f).toInt()
-            repeat(bands) {
-                val y = rng.next() * h
-                val b = .5f + .5f * sin(y / (38f * dp))
-                if (rng.next() < b * b) put(rng.next() * w, y, if (rng.next() < .3f) 0 else 2)
-            }
-        }
-        val snowy = wx.snow > 0f || wx.code in 71..77 || wx.code == 85 || wx.code == 86
-        val wet = wx.precip + wx.snow * 7f
-        val inten = if (wet > 0f) (kotlin.math.ln(1f + wet) / kotlin.math.ln(11f)).coerceIn(.08f, 1f) else 0f
-        if (inten > 0f) {
-            // Rain falls about 6 m/s and snow about 1, so the same wind lays snow far flatter
-            val east = -sin(Math.toRadians(wx.dir.toDouble())).toFloat()
-            val drift = east * wx.wind / (if (snowy) 1f else 6f)
-            val ang = kotlin.math.atan2(1f, drift)
-            val ux = cos(ang); val uy = sin(ang)
-            val streaks = ((260f + 2600f * inten) * area).toInt()
-            for (s in 0 until streaks) {
-                val x0 = rng.next() * w * 1.5f - w * .25f; val y0 = rng.next() * h
-                if (snowy) {
-                    // A flake: a soft clump, not a streak
-                    val m = 4 + (rng.next() * 4).toInt()
-                    repeat(m) { if (!put(x0 + (rng.next() - .5f) * 3f * dp, y0 + (rng.next() - .5f) * 3f * dp, 0)) return k }
-                    continue
-                }
-                val len = (10f + 26f * inten * (.5f + rng.next())) * dp
-                val steps = (len / (1.1f * dp)).toInt()
-                val c = if (rng.next() < .75f) 0 else 2
-                for (j in 0 until steps) {
-                    if (rng.next() > .8f) continue
-                    val t = j / steps.toFloat()
-                    if (!put(x0 + ux * len * t, y0 + uy * len * t, c)) return k
-                }
-            }
-            // Snow lies: a soft drift along the floor, deeper the harder it falls
-            if (snowy) {
-                val deep = (8f + 30f * inten) * dp
-                val n0 = (cap * .05f * inten).toInt()
-                repeat(n0) {
-                    val x = rng.next() * w
-                    val top = h - deep * (.7f + .3f * sin(x / (57f * dp)) + .15f * sin(x / (13f * dp)))
-                    val y = top + rng.next().pow(.6f) * (h - top)
-                    if (!put(x, y, if (rng.next() < .8f) 0 else 2)) return k
-                }
-            }
-            // The floor: rings where the drops land, more the harder it falls
-            if (!snowy) {
-                val rings = ((30f + 160f * inten) * area).toInt()
-                val floor = h * .93f
-                repeat(rings) {
-                    val x0 = rng.next() * w; val y0 = floor + rng.next() * (h - floor)
-                    val rad = (3f + 9f * rng.next()) * dp
-                    val m = (rad * 2.2f / dp).toInt().coerceAtLeast(6)
-                    for (j in 0 until m) {
-                        val a = 6.2832f * j / m
-                        if (!put(x0 + cos(a) * rad, y0 + sin(a) * rad * .32f, if (rng.next() < .5f) 2 else 0)) return k
-                    }
-                }
-            }
-        }
-        // Puddles: today's rain so far, lying on the floor as level water
-        if (wx.today > .2f) k = pioggiaPuddles(k, wx.today, snowy)
-        // A thunderstorm: one fork of lightning in the accent
-        if (wx.code >= 95) {
-            var x = w * (.3f + .4f * rng.next()); var y = 0f
-            while (y < h * .7f) {
-                val nx = x + (rng.next() - .5f) * 60f * dp; val ny = y + (20f + 30f * rng.next()) * dp
-                for (j in 0 until 40) { val t = j / 40f; if (!put(x + (nx - x) * t, y + (ny - y) * t, 1)) return k }
-                x = nx; y = ny
-            }
-        }
-        return k
-    }
-
-    /**
-     * Pioggia's puddles. [mm] of rain today sets how full the floor is: from a few pools near 1 mm to
-     * one sheet across the floor past about 20 mm. Water is drawn as a mirror would show it, in level
-     * strokes, faint inside and catching the light along the far rim. Seeded on their own, so the pools
-     * keep their places as the day's reading changes and only grow.
-     */
-    private fun pioggiaPuddles(from: Int, mm: Float, snowy: Boolean): Int {
-        if (snowy) return from // under snow the water lies hidden
-        val full = (kotlin.math.ln(1f + mm) / kotlin.math.ln(21f)).coerceIn(0f, 1f)
-        val rng = Rng(127)
-        val floor = h * .93f
-        var k = from
-        val room = min(cap, from + (cap * .10f).toInt())
-        val pools = 3 + (w / (120f * dp)).toInt()
-        val line = 2.2f * dp
-        for (p in 0 until pools) {
-            val cx0 = (p + .2f + .6f * rng.next()) / pools * w
-            val cy0 = floor + (.25f + .55f * rng.next()) * (h - floor)
-            val seed = rng.next()
-            // Each pool has a threshold: the first fill on a damp day, the rest as the day grows wetter
-            val own = ((full - seed * .55f) / (1f - seed * .55f)).coerceIn(0f, 1f)
-            if (own <= 0f) continue
-            // Past about two thirds full the pools widen until they meet
-            val half = (26f + 80f * own) * dp * (if (full > .66f) 1f + (full - .66f) * 4.5f else 1f)
-            val tall = half * .16f
-            var y = cy0 - tall
-            while (y < cy0 + tall) {
-                val v = (y - cy0) / tall
-                val span = half * sqrt((1f - v * v).coerceAtLeast(0f)) * (1f + .06f * sin(y / (7f * dp) + seed * 9f))
-                var x = cx0 - span
-                while (x < cx0 + span) {
-                    if (k >= room) return k
-                    // Level strokes with gaps, as a mirror breaks the light; the far rim brightest
-                    val rim = v < -.7f
-                    if (rng.next() < (if (rim) .85f else .38f) && x >= 0f && x < w && y < h) {
-                        hx[k] = x; hy[k] = y; col[k] = (if (rim) 0 else 2).toByte(); hash[k] = rng.next(); k++
-                    }
-                    x += (if (rim) .9f else 1.6f) * dp
-                }
-                y += line
-            }
-        }
-        return k
     }
 
     // ---- Stagione: the year's daylight, one ray a day, fanned from the hinge ----

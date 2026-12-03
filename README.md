@@ -10,15 +10,13 @@ In alphabetical order, as Settings shows them.
 
 **Delta.** Each charge carves a channel out from the hinge, as deep as the charge was long. Over a week they braid a delta, the oldest silting up; the newest channel's banks wear the accent. While the phone charges, grain runs down the newest channel from the hinge.
 
-**Deserto.** One great dune across the crease, lit from the side the sun or moon is on and at its real height: a low light throws the shade long, a high one draws it in under the crest. When the real wind outside blows hard enough to move sand, a plume streams off the crest the way it blows. At night the sky holds a few stars.
+**Deserto.** One great dune across the crease, lit from the side the sun or moon is on and at its real height: a low light throws the shade long, a high one draws it in under the crest. When the real wind outside blows hard enough to move sand, a plume streams off the crest the way it blows. At night the sky holds a few stars. The wind (Deserto's and Orma's) is read from Open-Meteo (no key; only the place's latitude and longitude, to two places, are sent) every 20 minutes at most, and only while Deserto or Orma is on screen.
 
 **Marea.** The grain fills to the battery's level, foam at the surface and sediment at the floor. On charge the surface breathes; otherwise it is still.
 
 **Orbita** (the Solco style until 28 Nov 2026). Bands of grain on rings centred on the hinge: the left edge of the cover screen, the crease of the main screen. Opening the phone stirs the grain one way along its rings, closing it the other, with the outer grain carried first and furthest. Fine grooves fill the quiet middle. Hold a finger on the glass and the nearby rings bow towards it, then flow back when you let go.
 
 **Orma.** Today's steps, pressed into the sand as a trail of footprints from the bottom of the glass. Brisk walking lengthens the stride, a run digs in the toes, and where you stood still the feet rest side by side. The prints soften as much as today's real wind has blown over them; the last hour's wear the accent. At midnight the sand is smooth again.
-
-**Pioggia.** The weather outside now, as a long exposure: rain in streaks slanted by the real wind, snow in soft clumps, a dry sky a haze as heavy as its cloud. Puddles on the floor hold as much rain as has fallen here today, and stay after it stops. Read from Open-Meteo (no key; only the place's latitude and longitude, to two places, are sent) every 20 minutes at most, and only while Pioggia, Deserto or Orma is on screen.
 
 **Sentiero.** Raked gravel worn by your hand. Each touch on the home screen today presses a hollow with the gravel banked round it, and each swipe drags a path; the last hour's banks wear the accent. At midnight the garden is raked again. Kept on the phone, today only, and only while Sentiero is chosen.
 
@@ -38,7 +36,7 @@ In alphabetical order, as Settings shows them.
 
 In alphabetical order, as Settings shows them: Bronzo (warm black, bronze, copper and pale-gold grain), Carbonio (black, ivory and rosso grain), Grafite (graphite, silver and smoke grain), Notte (midnight navy, ivory, champagne and slate grain), Tabacco (tobacco brown, cream, ochre and umber grain), Verderame (deep petrol, verdigris grain with copper: the patina to Bronzo's metal) and Visconti (green-black, champagne and ivory grain).
 
-Nine styles and seven finishes, so a different pairing can be worn each day.
+Eight styles and seven finishes, so a different pairing can be worn each day.
 
 ## Battery
 

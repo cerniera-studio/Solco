@@ -83,7 +83,7 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
             walkNow = if (style == Style.ORMA && Steps.count(context) == 0) Steps.SAMPLE_NOW else Steps.nowMinute(),
             walkDay = java.time.LocalDate.now().toEpochDay(),
             gusts = if (style == Style.ORMA) (if (Steps.count(context) == 0) Gusts.sample() else Gusts.today(context)) else FloatArray(0))
-        // Pioggia: a fresh reading if one is due, then the rain as it is now
+        // Deserto and Orma: a fresh reading if one is due, then the wind as it is now
         if (style.readsWeather && Weather.due(context)) Weather.fetch(context) { post { if (Prefs.style(context).readsWeather) rebuild() } }
         back?.recycle(); disc?.recycle(); spark?.recycle()
         Copertina.read(context)
