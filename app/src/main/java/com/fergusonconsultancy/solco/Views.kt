@@ -256,11 +256,12 @@ class Stage(private val a: Activity, val screen: Screen) {
             // From the live view's height as drawn (often set by the width, under its cap)
             val now = (fits as View).height
             if (over <= 0) return@addOnGlobalLayoutListener
-            if (now - over >= a.px(120)) { fits.maxH = now - over; stage.requestLayout(); return@addOnGlobalLayoutListener }
+            // The live view itself must ask: the stage's request alone measures it again from its cache (3 Dec 2026)
+            if (now - over >= a.px(120)) { fits.maxH = now - over; (fits as View).requestLayout(); return@addOnGlobalLayoutListener }
             // The live view can't give enough without becoming too small: what may step aside does (3 Dec 2026)
             val step = (0 until stage.childCount).map { stage.getChildAt(it) }.firstOrNull { it is Yields && it.visibility != View.GONE }
             if (step != null) { step.visibility = View.GONE; stage.requestLayout() }
-            else if (now > a.px(120)) { fits.maxH = a.px(120); stage.requestLayout() }
+            else if (now > a.px(120)) { fits.maxH = a.px(120); (fits as View).requestLayout() }
         }
     }
 
