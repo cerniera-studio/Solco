@@ -8,8 +8,6 @@ Built to Bellezza Necessaria, the Ferguson Consultancy Designs mandate: every el
 
 In alphabetical order, as Settings shows them.
 
-**Delta.** Each charge carves a channel out from the hinge, as deep as the charge was long. Over a week they braid a delta, the oldest silting up; the newest channel's banks wear the accent. While the phone charges, grain runs down the newest channel from the hinge.
-
 **Deserto.** One great dune across the crease, lit from the side the sun or moon is on and at its real height: a low light throws the shade long, a high one draws it in under the crest. When the real wind outside blows hard enough to move sand, a plume streams off the crest the way it blows. At night the sky holds a few stars. The wind (Deserto's and Orma's) is read from Open-Meteo (no key; only the place's latitude and longitude, to two places, are sent) every 20 minutes at most, and only while Deserto or Orma is on screen.
 
 **Marea.** The grain fills to the battery's level, foam at the surface and sediment at the floor. On charge the surface breathes; otherwise it is still.
@@ -36,7 +34,7 @@ In alphabetical order, as Settings shows them.
 
 In alphabetical order, as Settings shows them: Bronzo (warm black, bronze, copper and pale-gold grain), Carbonio (black, ivory and rosso grain), Grafite (graphite, silver and smoke grain), Notte (midnight navy, ivory, champagne and slate grain), Tabacco (tobacco brown, cream, ochre and umber grain), Verderame (deep petrol, verdigris grain with copper: the patina to Bronzo's metal) and Visconti (green-black, champagne and ivory grain).
 
-Eight styles and seven finishes, so a different pairing can be worn each day.
+Seven styles and seven finishes, so a different pairing can be worn each day of the week. (Delta, whose channels were carved by each charge of the week, was retired on 5 Dec 2026: Marea already shows the charge.)
 
 ## Battery
 
@@ -74,7 +72,6 @@ At the foot of Settings: whether the wallpaper has drawn on the cover screen and
 | `SolcoRenderer.kt` | Draws with the GPU: ground and grooves, grain as points, the disc |
 | `SolcoWallpaperService.java` | The wallpaper host. Fold detection, hinge sensor, touch, the minute |
 | `Watch.kt` | The fold as the wallpaper sees it, Tronco's daily record, diagnostics |
-| `Charges.kt` | Delta's record: each charge of the week, when it began and what it gave |
 | `Painters.kt` | Ground and grooves, the sun and moon, and the Canvas painter for Settings |
 | `Look.kt` | Finishes, styles, saved choices |
 | `SettingsActivity.kt`, `Views.kt`, `Kit.kt` | Settings in the family's kit |

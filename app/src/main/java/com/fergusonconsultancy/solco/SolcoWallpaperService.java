@@ -39,20 +39,6 @@ public class SolcoWallpaperService extends WallpaperService {
     };
 
     /**
-     * Delta's record: the plug going in and coming out, heard for as long as Solco is set (the screen
-     * is usually dark when it happens). Two broadcasts a charge; nothing in between.
-     */
-    private final BroadcastReceiver plug = new BroadcastReceiver() {
-        @Override
-        public void onReceive(Context c, Intent i) {
-            kotlin.Pair<Float, Boolean> p = Power.INSTANCE.read(c);
-            boolean charging = Intent.ACTION_POWER_CONNECTED.equals(i.getAction()) || p.getSecond();
-            if (Intent.ACTION_POWER_DISCONNECTED.equals(i.getAction())) charging = false;
-            Charges.reconcile(c, p.getFirst(), charging);
-        }
-    };
-
-    /**
      * Orma's record: the phone's step counter, heard for as long as Solco is set and physical
      * activity is allowed. The hardware counts on its own and hands over its total in batches
      * (at most every five minutes), so listening costs next to nothing.
@@ -83,13 +69,8 @@ public class SolcoWallpaperService extends WallpaperService {
         super.onCreate();
         Growth.start(this);
         handler.postDelayed(growth, 60_000L);
-        IntentFilter f = new IntentFilter();
-        f.addAction(Intent.ACTION_POWER_CONNECTED);
-        f.addAction(Intent.ACTION_POWER_DISCONNECTED);
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(plug, f, Context.RECEIVER_NOT_EXPORTED);
-        else registerReceiver(plug, f);
-        kotlin.Pair<Float, Boolean> p = Power.INSTANCE.read(this);
-        Charges.reconcile(this, p.getFirst(), p.getSecond());
+        // Delta was retired on 5 Dec 2026: its week of charges is no longer kept
+        Prefs.of(this).edit().remove("charges").remove("charge_open").apply();
         countSteps();
     }
 
@@ -102,10 +83,6 @@ public class SolcoWallpaperService extends WallpaperService {
             counting = false;
         }
         Steps.save(this);
-        try {
-            unregisterReceiver(plug);
-        } catch (IllegalArgumentException ignored) {
-        }
         super.onDestroy();
     }
 
@@ -147,7 +124,6 @@ public class SolcoWallpaperService extends WallpaperService {
                 kotlin.Pair<Float, Boolean> p = Power.INSTANCE.from(i);
                 final float level = p.getFirst();
                 final boolean charging = p.getSecond();
-                Charges.reconcile(c, level, charging);
                 view.queueEvent(() -> renderer.power(level, charging));
                 view.requestRender();
             }

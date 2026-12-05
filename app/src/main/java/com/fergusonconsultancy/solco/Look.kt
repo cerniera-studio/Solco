@@ -39,8 +39,8 @@ enum class Finish(
 enum class Style(val title: String, val note: String) {
     // In alphabetical order (28 Nov 2026), as Settings shows them. Nebulosa gave way to Pioggia, Stagione and
     // Sentiero on 24 Nov; Deserto came on 25 Nov and Orma on 27 Nov; Duna and Polvere were retired on 28 Nov,
-    // and Deserto's lock-screen clock with them; the Solco style became Orbita. Pioggia was retired on 3 Dec.
-    DELTA("Delta", "Each charge carves a channel out from the hinge, as deep as the charge was long. Over a week they braid a delta, the oldest silting up; the newest channel's banks wear the accent. While the phone charges, grain runs down the newest channel from the hinge."),
+    // and Deserto's lock-screen clock with them; the Solco style became Orbita. Pioggia was retired on 3 Dec
+    // and Delta on 5 Dec, leaving seven styles for the seven finishes.
     DESERTO("Deserto", "One great dune across the crease, lit from the side the sun or moon is on and at its real height: a low light throws the shade long, a high one draws it in under the crest. When the real wind outside blows hard enough to move sand, a plume streams off the crest the way it blows. At night the sky holds a few stars."),
     MAREA("Marea", "The grain fills to your battery's level, foam at the surface and sediment at the floor. On charge the surface breathes; otherwise it is still."),
     ORBITA("Orbita", "Rings centred on the hinge. Folding stirs the grain along the swing; a fast fold leaves the bands emptier. Hold a finger on the glass and the nearby rings bow towards it, then flow back when you let go."),
@@ -87,9 +87,9 @@ object Prefs {
     fun style(c: Context): Style {
         // Retired styles carry over: Nebulosa (24 Nov 2026) to Stagione; Duna to Deserto, the other sand,
         // and Polvere to Orbita (28 Nov 2026); Pioggia to Deserto, the other style that reads the weather
-        // (3 Dec 2026). The Solco style was renamed Orbita on 28 Nov 2026, so it is no longer confused with the app.
+        // (3 Dec 2026); Delta to Marea, the other style moved by charging (5 Dec 2026). The Solco style was renamed Orbita on 28 Nov 2026, so it is no longer confused with the app.
         val name = when (val n = of(c).getString("style", null)) {
-            "NEBULOSA" -> "STAGIONE"; "DUNA" -> "DESERTO"; "POLVERE", "SOLCO" -> "ORBITA"; "PIOGGIA" -> "DESERTO"; null -> "ORBITA"; else -> n
+            "NEBULOSA" -> "STAGIONE"; "DUNA" -> "DESERTO"; "POLVERE", "SOLCO" -> "ORBITA"; "PIOGGIA" -> "DESERTO"; "DELTA" -> "MAREA"; null -> "ORBITA"; else -> n
         }
         return runCatching { Style.valueOf(name) }.getOrDefault(Style.ORBITA)
     }
