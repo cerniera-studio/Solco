@@ -42,8 +42,6 @@ class Scene(
     private val season: Season? = null,
     /** Sentiero: today's touches on this screen, as fractions of the upright glass (see [Trail]). */
     private val trail: FloatArray = FloatArray(0),
-    /** Delta: each charge of the week as age in days, gain and seed (see [Charges]). */
-    private val charges: FloatArray = FloatArray(0),
     /** Orma: today's steps, one value a minute from midnight (see [Steps]), and the minute it is now. */
     private val walk: FloatArray = FloatArray(0),
     private val walkNow: Int = 0,
@@ -107,22 +105,6 @@ class Scene(
     private var deserCell = 1f
 
     /**
-     * While the phone charges (28 Nov 2026), the newest channel runs: grain is carried down its trunk
-     * from the hinge, quickest mid-stream and slowest by the banks, and new grain enters at the
-     * hinge as the old leaves the glass. Like Marea's breathing, it is the only motion allowed
-     * without a touch or a fold, because the phone is on the plug; unplugged, the channel is still.
-     */
-    private val flowing = charging && style == Style.DELTA
-    /** The running channel's trunk on the upright glass, x, y and half-width every 2 dp, and its length. */
-    private var trunk = FloatArray(0)
-    private var trunkLen = 0f
-    /** The running grain: which grain, where along the trunk, and where across it (-1 to 1). */
-    private var flowIdx = IntArray(0)
-    private var flowS = FloatArray(0)
-    private var flowV = FloatArray(0)
-    private var flowT = 0L
-
-    /**
      * Orma: how many steps each print stands for on this screen, and how many prints were laid, for
      * Settings. Declared before [n], because laying the grain sets them.
      */
@@ -135,7 +117,6 @@ class Scene(
         Style.ORBITA -> genOrbita()
         Style.TRONCO -> genTronco()
         Style.MAREA -> genMarea()
-        Style.DELTA -> genDelta()
         Style.STAGIONE -> genStagione()
         Style.SENTIERO -> genSentiero()
         Style.DESERTO -> genDeserto()
@@ -769,125 +750,6 @@ class Scene(
         return floatArrayOf((gx0 / gw).coerceIn(0f, 1f), (gy0 / gh).coerceIn(0f, 1f))
     }
 
-    // ---- Delta: a channel for each charge of the week, carved out from the hinge ----
-    private fun genDelta(): Int {
-        val cell = 3f * dp
-        val cw = (gw / cell).toInt() + 1; val ch = (gh / cell).toInt() + 1
-        // Distance from each cell to the nearest channel's bank: negative in the water
-        val dist = FloatArray(cw * ch) { 1e9f }
-        val fresh = BooleanArray(cw * ch)
-        val m = charges.size / 3
-        var newest = -1
-        for (j in 0 until m) if (newest < 0 || charges[3 * j] < charges[3 * newest]) newest = j
-        val stack = ArrayList<FloatArray>()
-        for (j in 0 until m) {
-            val age = charges[3 * j]; val gain = charges[3 * j + 1]
-            val rng = Rng(charges[3 * j + 2].toInt().coerceAtLeast(1))
-            val silt = (1f - .55f * age / 7f).coerceIn(.3f, 1f)
-            val w0 = (1.4f + 7.5f * gain) * dp * silt
-            val axis = if (cover || rng.next() < .5f) 0f else 3.1416f
-            stack.clear()
-            stack += floatArrayOf(gcx + (if (axis == 0f) 1f else -1f) * dp, gcy + (rng.next() - .5f) * gh * .55f, axis + (rng.next() - .5f) * .7f, w0, 0f)
-            val isNew = j == newest
-            val path = if (isNew && flowing) ArrayList<Float>() else null
-            var budget = 4000
-            while (stack.isNotEmpty() && budget > 0) {
-                val b = stack.removeAt(stack.size - 1)
-                var x = b[0]; var y = b[1]; var a = b[2]; var wd = b[3]; val depth = b[4].toInt()
-                while (budget-- > 0) {
-                    x += cos(a) * 2f * dp; y += sin(a) * 2f * dp
-                    if (x < 0f || y < 0f || x >= gw || y >= gh) break
-                    // Meanders, drawn back towards the way away from the hinge
-                    a += (rng.next() - .5f) * .24f + kotlin.math.atan2(sin(axis - a), cos(axis - a)) * .025f
-                    if (path != null && depth == 0) { path += x; path += y; path += wd }
-                    // Stamp the channel and its banks into the field
-                    val reach = wd + 5f * dp
-                    val i0 = ((x - reach) / cell).toInt().coerceAtLeast(0); val i1 = ((x + reach) / cell).toInt().coerceAtMost(cw - 1)
-                    val j0 = ((y - reach) / cell).toInt().coerceAtLeast(0); val j1 = ((y + reach) / cell).toInt().coerceAtMost(ch - 1)
-                    for (jj in j0..j1) for (ii in i0..i1) {
-                        val dd = hypot((ii + .5f) * cell - x, (jj + .5f) * cell - y) - wd
-                        val q = jj * cw + ii
-                        if (dd < dist[q]) { dist[q] = dd; fresh[q] = isNew }
-                    }
-                    // Distributaries split off, narrower
-                    if (depth < 4 && rng.next() < .016f) {
-                        val sgn = if (rng.next() < .5f) 1f else -1f
-                        stack += floatArrayOf(x, y, a + .5f * sgn, wd * .72f, depth + 1f)
-                        a -= .2f * sgn; wd *= .86f
-                    }
-                }
-            }
-            if (path != null && path.size >= 30) trunk = path.toFloatArray()
-        }
-        trunkLen = (trunk.size / 3 - 1) * 2f * dp
-        // The running grain: about one per 2.5 dp² of the trunk's water, room kept for it before the sand is laid
-        var water = 0f
-        if (trunkLen > 0f) for (i in 0 until trunk.size / 3) water += trunk[3 * i + 2] * 2f * 2f * dp
-        val running = min(cap / 5, (water / (2.5f * dp * dp)).toInt())
-        val sand = cap - running
-        val rng = Rng(97)
-        var k = 0; var guard = 0
-        val bank = 2.6f * dp
-        while (k < sand && guard < cap * 40) {
-            guard++
-            val x = rng.next() * gw; val y = rng.next() * gh
-            val q = (y / cell).toInt().coerceIn(0, ch - 1) * cw + (x / cell).toInt().coerceIn(0, cw - 1)
-            val d = dist[q]
-            if (d < 0f) continue
-            val dens: Float; val c: Int
-            if (d < bank) { dens = .95f; c = if (fresh[q]) 1 else 0 }
-            else {
-                // The sandbars between: faint bars laid along the flow
-                dens = .26f + .16f * (.5f + .5f * sin(y / (9f * dp) + abs(x - gcx) / (37f * dp)))
-                c = if (rng.next() < .22f) 0 else 2
-            }
-            if (rng.next() > dens) continue
-            hx[k] = x; hy[k] = y; col[k] = c.toByte(); hash[k] = rng.next()
-            k++
-        }
-        // The running grain, spread evenly along the trunk
-        if (running > 0) {
-            val want = min(cap - k, running)
-            val fr = Rng(211)
-            flowIdx = IntArray(want); flowS = FloatArray(want); flowV = FloatArray(want)
-            for (f in 0 until want) {
-                flowIdx[f] = k; flowS[f] = fr.next() * trunkLen; flowV[f] = (fr.next() * 2f - 1f) * .8f
-                col[k] = (if (fr.next() < .25f) 1 else 0).toByte(); hash[k] = fr.next()
-                placeFlow(f)
-                k++
-            }
-        }
-        return k
-    }
-
-    /** Puts a running grain where it is along the trunk, on the upright glass (turned later with the rest). */
-    private fun placeFlow(f: Int) {
-        val m = trunk.size / 3
-        val p = (flowS[f] / (2f * dp)).coerceIn(0f, m - 1.001f)
-        val i = p.toInt(); val t = p - i
-        val x0 = trunk[3 * i]; val y0 = trunk[3 * i + 1]; val x1 = trunk[3 * i + 3]; val y1 = trunk[3 * i + 4]
-        val wd = trunk[3 * i + 2] * (1f - t) + trunk[3 * i + 5] * t
-        val dx = x1 - x0; val dy = y1 - y0; val l = hypot(dx, dy).coerceAtLeast(1e-3f)
-        val x = x0 + dx * t - dy / l * flowV[f] * wd; val y = y0 + dy * t + dx / l * flowV[f] * wd
-        val g = flowIdx[f]
-        hx[g] = x; hy[g] = y
-    }
-
-    /** Delta on charge: the running grain moves on down the trunk; what leaves the glass enters again at the hinge. */
-    private fun flow(now: Long) {
-        val dt = if (flowT == 0L) 0f else ((now - flowT) / 1000f).coerceAtMost(.1f)
-        flowT = now
-        // About 22 dp a second mid-stream, a third of that by the banks
-        val v0 = 22f * dp
-        for (f in flowIdx.indices) {
-            val v = flowV[f]
-            flowS[f] += v0 * (.33f + .67f * (1f - v * v)) * dt
-            if (flowS[f] >= trunkLen) flowS[f] -= trunkLen
-            placeFlow(f)
-            if (turned) { val g = flowIdx[f]; val x = hx[g]; val y = hy[g]; hx[g] = sx(x, y); hy[g] = sy(x, y) }
-        }
-    }
-
     // ---- The disc rides a ring round the hinge: low at dawn and dusk, highest at noon ----
     /** x, y and radius of the disc for [sky]. */
     fun disc(sky: SkyState): FloatArray {
@@ -1046,8 +908,6 @@ class Scene(
             if (energy < 1.2f * dp) empty *= decay.pow(dt)
             if (empty < .01f) empty = 0f
         }
-        // Delta on charge: the newest channel runs
-        if (flowing && flowIdx.isNotEmpty()) flow(now)
         // Marea on charge: the grain near the surface rises and falls on a slow swell
         if (breathing) {
             if (breathT0 == 0L) breathT0 = now
@@ -1060,8 +920,8 @@ class Scene(
                 oy[i] = 2.6f * dp * f * sin(t * 1.1f + hx[i] / (w * .18f)) + oy[i] * .2f
             }
         }
-        val moving = energy > .01f * dp || pressed || empty > 0f || breathing || (flowing && flowIdx.isNotEmpty())
-        if (!moving) { last = 0L; flowT = 0L }
+        val moving = energy > .01f * dp || pressed || empty > 0f || breathing
+        if (!moving) last = 0L
         return moving
     }
 

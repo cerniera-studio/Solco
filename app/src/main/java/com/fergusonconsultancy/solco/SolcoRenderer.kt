@@ -102,8 +102,6 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         if (s.style.readsWeather && (Weather.now(ctx)?.at ?: 0L) != builtWx) dirtyBuild = true
         // Copertina: the sleeve's colours (or the strength) changed since the grain was coloured
         if (Copertina.read(ctx) != builtCopertina) { dirtyBuild = true; dirtySky = true }
-        // Delta's channels silt up as they age: carved again once an hour at most
-        if (s.style == Style.DELTA && SystemClock.elapsedRealtime() - builtAt > 60 * 60_000L) dirtyBuild = true
     }
 
     fun stir(dir: Int, fast: Boolean) { pendingStir = dir; pendingFast = fast }
@@ -136,11 +134,10 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
     }
 
     @Volatile private var builtLevel = -1f
-    @Volatile private var builtCharging = false
 
     /**
      * The battery changed: Marea refills when the level moves a whole percent, and breathes only on
-     * charge. Delta carves a new channel when a charge begins or ends, and deepens it every 5% between.
+     * charge.
      */
     fun power(level: Float, charging: Boolean) {
         val s = scene ?: return
@@ -149,7 +146,6 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
                 if (kotlin.math.abs(level - builtLevel) >= .01f) dirtyBuild = true
                 s.breathing = charging
             }
-            Style.DELTA -> if (charging != builtCharging || (charging && kotlin.math.abs(level - builtLevel) >= .05f)) dirtyBuild = true
             else -> {}
         }
     }
@@ -189,7 +185,6 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
                 val dp = ctx.resources.displayMetrics.density
                 val (lvl, chg) = Power.read(ctx)
                 builtLevel = lvl
-                builtCharging = chg
                 val wx = if (style.readsWeather) Weather.now(ctx) else null
                 builtWx = wx?.at ?: 0L
                 builtTrail = Trail.version
@@ -199,7 +194,6 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
                 val sc = Scene(bw, bh, dp, style, rg, level = lvl, charging = chg, rotation = rotation,
                     ringHours = if (style == Style.TRONCO) Growth.hours(ctx, rg.size) else emptyArray(),
                     sky = if (style == Style.DESERTO || style == Style.ORMA) Sky.now(Prefs.notturno(ctx)) else null,
-                    charges = if (style == Style.DELTA) Charges.channels(ctx) else FloatArray(0),
                     weather = wx, season = if (style == Style.STAGIONE) Seasons.now() else null,
                     trail = if (style == Style.SENTIERO) Trail.points(ctx, FoldWatch.tall(bw, bh)) else FloatArray(0),
                     walk = if (style == Style.ORMA) Steps.today(ctx) else FloatArray(0), walkNow = Steps.nowMinute(), walkDay = LocalDate.now().toEpochDay(),

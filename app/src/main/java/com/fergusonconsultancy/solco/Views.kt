@@ -74,7 +74,7 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         val rg = if (style == Style.TRONCO) Growth.rings(context) else FloatArray(0)
         val s = Scene(width, height, dp, style, rg, level = lvl, charging = chg, rotation = rotation,
             ringHours = if (style == Style.TRONCO) Growth.hours(context, rg.size) else emptyArray(),
-            sky = sky, charges = if (style == Style.DELTA) Charges.channels(context) else FloatArray(0),
+            sky = sky,
             weather = if (style.readsWeather) Weather.now(context) else null,
             season = if (style == Style.STAGIONE) Seasons.now() else null,
             trail = if (style == Style.SENTIERO) Trail.points(context, FoldWatch.tall(width, height)) else FloatArray(0),
@@ -179,8 +179,8 @@ fun paintStill(c: Context, cv: Canvas, w: Int, h: Int, style: Style, f: Finish) 
     val sky = Sky.now(Prefs.notturno(c), Notturno.previewAt)
     val s = Scene(w, h, dp, style, rings, coverOverride = true, level = Power.read(c).first,
         ringHours = if (style == Style.TRONCO) Growth.sampleHours(rings.size) else emptyArray(),
-        sky = sky, charges = if (style == Style.DELTA) Charges.sample() else FloatArray(0),
-        // The tiles show a plausible case of each force, as Delta's shows a sample week
+        sky = sky,
+        // The tiles show a plausible case of each force
         weather = if (style.readsWeather) Wx.SAMPLE else null,
         season = if (style == Style.STAGIONE) Seasons.now() else null,
         trail = if (style == Style.SENTIERO) Trail.sample() else FloatArray(0),
