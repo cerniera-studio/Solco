@@ -328,8 +328,12 @@ class SettingsActivity : Activity() {
     /** Everything that shows the style and finish, after the day shown (or Turno itself) changed. */
     private fun showShown() {
         val s = Prefs.shownStyle(this); val f = Prefs.shownFinish(this)
-        styleTiles.forEach { (k, t) -> t.refresh(k == s, true) }
-        finishTiles.forEach { (k, t) -> t.refresh(k == f, true) }
+        // Only the tiles whose picture changed are painted again: the styles are drawn in the finish,
+        // the finishes in the style, and each still takes a moment
+        val styleWas = styleTiles.firstOrNull { it.second.chosen }?.first
+        val finishWas = finishTiles.firstOrNull { it.second.chosen }?.first
+        styleTiles.forEach { (k, t) -> t.refresh(k == s, f != finishWas) }
+        finishTiles.forEach { (k, t) -> t.refresh(k == f, s != styleWas) }
         styleName.text = s.title
         styleNote.text = s.note
         syncWeek()

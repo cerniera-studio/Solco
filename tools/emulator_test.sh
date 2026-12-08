@@ -219,7 +219,7 @@ adb shell am start -W -n $PKG/.SettingsActivity >/dev/null; sleep 6
 SZ=$(adb shell wm size | grep -o "[0-9]*x[0-9]*" | tail -1); SH=${SZ#*x}
 xy=""; for i in 1 2 3 4 5 6 7 8; do xy=$(find_text "Sun"); [ -n "$xy" ] && break; adb shell input swipe 8 $((SH*3/4)) 8 $((SH/2)) 300; sleep 1; done
 adb exec-out screencap -p > shot-turno-week.png
-if [ -n "$xy" ]; then adb shell input tap $xy; sleep 2; adb exec-out screencap -p > shot-turno-sunday.png
+if [ -n "$xy" ]; then adb shell input tap $xy; sleep 7; adb exec-out screencap -p > shot-turno-sunday.png
 else echo "::error::no Turno week in Solco's settings" | tee -a shapes.txt; fi
 adb shell wm size reset
 
