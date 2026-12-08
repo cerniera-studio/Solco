@@ -22,6 +22,10 @@ In alphabetical order, as Settings shows them.
 
 **Tronco.** One ring a day, as wide as that day’s unfolded use. Across each ring runs its day from midnight to midnight: the grain is dense in the hours the phone was open and pale in the quiet ones, and a fine line closes the ring. The trunk begins as a core on the day you set it.
 
+## Turno
+
+A style and a finish for each day of the week. Turn it on in Settings and the week appears as seven small wallpapers; pick a day, then its style and finish. Each day's pairing arrives at dawn, the real sunrise where you are, so the night still wears yesterday's. Where the sun doesn't rise it changes at midnight. The first time it is turned on the week is laid out from today's choice, each day after taking the next style and the next finish, so the week wears every one once. Turned off, the wallpaper keeps today's pairing.
+
 ## In every style
 
 - **The disc** is the sun by day and the moon by night, riding a ring round the hinge: low at dawn and dusk, highest at noon. Cooler and brighter by day, warmer and dimmer at night.
@@ -74,6 +78,7 @@ At the foot of Settings: whether the wallpaper has drawn on the cover screen and
 | `Watch.kt` | The fold as the wallpaper sees it, Tronco's daily record, diagnostics |
 | `Painters.kt` | Ground and grooves, the sun and moon, and the Canvas painter for Settings |
 | `Look.kt` | Finishes, styles, saved choices |
+| `Turno.kt` | Turno's week: the pairing for each day, and the dawn it changes at |
 | `SettingsActivity.kt`, `Views.kt`, `Kit.kt` | Settings in the family's kit |
 | `tools/preview.html` | The browser preview Solco was designed in |
 | `Sipario.kt` | Sipario's five scenes, drawn with a Canvas in one world at the Fold's scale |

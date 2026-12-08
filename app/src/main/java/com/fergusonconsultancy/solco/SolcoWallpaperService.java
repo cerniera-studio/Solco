@@ -178,8 +178,18 @@ public class SolcoWallpaperService extends WallpaperService {
                 view.queueEvent(() -> renderer.refresh());
                 view.requestRender();
                 weather();
+                turno();
             }
         };
+
+        /** Turno: the pairing last worn, so the system hears of a new finish's colours when dawn brings it. */
+        private String worn;
+
+        private void turno() {
+            String w = Turno.wornKey(SolcoWallpaperService.this);
+            if (worn != null && !worn.equals(w)) notifyColorsChanged();
+            worn = w;
+        }
 
         /** Sveglia's dawn: its see-through alarm screen says how far the dawn has come, about once a second. */
         private final BroadcastReceiver dawn = new BroadcastReceiver() {
@@ -277,6 +287,7 @@ public class SolcoWallpaperService extends WallpaperService {
                 view.queueEvent(() -> { renderer.locked(locked); renderer.refresh(); });
                 arrive();
                 weather();
+                turno();
             } else {
                 // Sentiero's trail, written once on the way out of sight rather than on every touch
                 Trail.INSTANCE.save(SolcoWallpaperService.this);

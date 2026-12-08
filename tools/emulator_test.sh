@@ -205,6 +205,24 @@ for act in CATENARIA STAGIONI PONTE FANALE GOCCIA; do
   sleep 2
 done
 
+# Turno (8 Dec 2026): a pairing for each day. Today's (from dawn) is worn; Settings opens on it with the
+# week above the styles, then a tap on another day shows that day's pairing in the preview
+WEEKP="ORBITA:VISCONTI;MAREA:NOTTE;DESERTO:TABACCO;ORMA:BRONZO;SENTIERO:GRAFITE;STAGIONE:VERDERAME;TRONCO:CARBONIO"
+prefs "<string name=\"style\">ORBITA</string><string name=\"finish\">VISCONTI</string><boolean name=\"turno\" value=\"true\" /><string name=\"turno_week\">$WEEKP</string>"
+adb shell wm size 1080x2520; sleep 2
+adb shell am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT $WP
+sleep 9
+adb exec-out screencap -p > shot-turno-worn.png
+adb shell input keyevent KEYCODE_BACK; sleep 1
+adb shell am force-stop $PKG
+adb shell am start -W -n $PKG/.SettingsActivity >/dev/null; sleep 6
+SZ=$(adb shell wm size | grep -o "[0-9]*x[0-9]*" | tail -1); SH=${SZ#*x}
+xy=""; for i in 1 2 3 4 5 6 7 8; do xy=$(find_text "Sun"); [ -n "$xy" ] && break; adb shell input swipe 8 $((SH*3/4)) 8 $((SH/2)) 300; sleep 1; done
+adb exec-out screencap -p > shot-turno-week.png
+if [ -n "$xy" ]; then adb shell input tap $xy; sleep 7; adb exec-out screencap -p > shot-turno-sunday.png
+else echo "::error::no Turno week in Solco's settings" | tee -a shapes.txt; fi
+adb shell wm size reset
+
 adb logcat -d > logcat.txt
 grep -E "Solco|solco|AndroidRuntime|FATAL" logcat.txt > app-log.txt || true
 # A shape that hides the wallpaper or its action, or a turn that reads as a fold, fails the run

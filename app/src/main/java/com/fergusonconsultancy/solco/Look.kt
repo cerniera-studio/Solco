@@ -79,24 +79,35 @@ enum class Linger(val title: String, val decay: Float) {
 object Prefs {
     private const val NAME = "solco"
     /** The keys that change how the wallpaper looks. Anything else (growth, diagnostics) must not redraw it. */
-    private val LOOK = setOf("style", "finish", "luna", "notturno", "concentrato", "sky_at", "copertina")
+    private val LOOK = setOf("style", "finish", "luna", "notturno", "concentrato", "sky_at", "copertina", Turno.ON, Turno.WEEK)
 
     @JvmStatic fun of(c: Context): SharedPreferences = c.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
     @JvmStatic fun isLook(key: String?) = key != null && key in LOOK
 
-    fun style(c: Context): Style {
-        // Retired styles carry over: Nebulosa (24 Nov 2026) to Stagione; Duna to Deserto, the other sand,
-        // and Polvere to Orbita (28 Nov 2026); Pioggia to Deserto, the other style that reads the weather
-        // (3 Dec 2026); Delta to Marea, the other style moved by charging (5 Dec 2026). The Solco style was renamed Orbita on 28 Nov 2026, so it is no longer confused with the app.
-        val name = when (val n = of(c).getString("style", null)) {
-            "NEBULOSA" -> "STAGIONE"; "DUNA" -> "DESERTO"; "POLVERE", "SOLCO" -> "ORBITA"; "PIOGGIA" -> "DESERTO"; "DELTA" -> "MAREA"; null -> "ORBITA"; else -> n
-        }
-        return runCatching { Style.valueOf(name) }.getOrDefault(Style.ORBITA)
+    /**
+     * Retired styles carry over: Nebulosa (24 Nov 2026) to Stagione; Duna to Deserto, the other sand,
+     * and Polvere to Orbita (28 Nov 2026); Pioggia to Deserto, the other style that reads the weather
+     * (3 Dec 2026); Delta to Marea, the other style moved by charging (5 Dec 2026). The Solco style was
+     * renamed Orbita on 28 Nov 2026, so it is no longer confused with the app.
+     */
+    fun carry(n: String): String = when (n) {
+        "NEBULOSA" -> "STAGIONE"; "DUNA" -> "DESERTO"; "POLVERE", "SOLCO" -> "ORBITA"; "PIOGGIA" -> "DESERTO"; "DELTA" -> "MAREA"; else -> n
     }
-    fun finish(c: Context): Finish {
-        val name = when (val n = of(c).getString("finish", null)) { "AVORIO" -> "TABACCO"; "ROSSO" -> "NOTTE"; null -> "VISCONTI"; else -> n }
-        return runCatching { Finish.valueOf(name) }.getOrDefault(Finish.VISCONTI)
+
+    /** The one style and finish chosen when Turno is off. */
+    fun single(c: Context): Pair<Style, Finish> {
+        val s = runCatching { Style.valueOf(carry(of(c).getString("style", null) ?: "ORBITA")) }.getOrDefault(Style.ORBITA)
+        val fn = when (val n = of(c).getString("finish", null)) { "AVORIO" -> "TABACCO"; "ROSSO" -> "NOTTE"; null -> "VISCONTI"; else -> n }
+        return s to runCatching { Finish.valueOf(fn) }.getOrDefault(Finish.VISCONTI)
     }
+
+    /** What the wallpaper wears now: the day's pairing with Turno on, else the one choice. */
+    @JvmStatic fun style(c: Context): Style = if (Turno.on(c)) Turno.worn(c).first else single(c).first
+    @JvmStatic fun finish(c: Context): Finish = if (Turno.on(c)) Turno.worn(c).second else single(c).second
+
+    /** What Settings shows and edits: with Turno on, the day picked in its week (today's, until another is picked). */
+    fun shownStyle(c: Context): Style = if (Turno.on(c)) Turno.of(c, Turno.shownDay()).first else single(c).first
+    fun shownFinish(c: Context): Finish = if (Turno.on(c)) Turno.of(c, Turno.shownDay()).second else single(c).second
     fun luna(c: Context) = of(c).getBoolean("luna", true)
     /** Notturno (19 Nov 2026): the real night sky. */
     fun notturno(c: Context) = of(c).getBoolean("notturno", true)
@@ -108,8 +119,9 @@ object Prefs {
     fun setDepth(c: Context, v: Depth) = of(c).edit().putString("conc_depth", v.name).apply()
     fun setLinger(c: Context, v: Linger) = of(c).edit().putString("conc_linger", v.name).apply()
 
-    fun setStyle(c: Context, s: Style) = of(c).edit().putString("style", s.name).apply()
-    fun setFinish(c: Context, f: Finish) = of(c).edit().putString("finish", f.name).apply()
+    /** Settings' choice: the picked day's with Turno on, else the one choice. */
+    fun setStyle(c: Context, s: Style) = if (Turno.on(c)) Turno.set(c, Turno.shownDay(), s = s) else of(c).edit().putString("style", s.name).apply()
+    fun setFinish(c: Context, f: Finish) = if (Turno.on(c)) Turno.set(c, Turno.shownDay(), f = f) else of(c).edit().putString("finish", f.name).apply()
     fun setLuna(c: Context, on: Boolean) = of(c).edit().putBoolean("luna", on).apply()
     fun setNotturno(c: Context, on: Boolean) = of(c).edit().putBoolean("notturno", on).apply()
     fun setConcentrato(c: Context, on: Boolean) = of(c).edit().putBoolean("concentrato", on).apply()
