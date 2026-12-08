@@ -36,6 +36,9 @@ class SettingsActivity : Activity() {
     private lateinit var preview: PreviewView
     private val styleTiles = ArrayList<Pair<Style, PictureTile>>()
     private val finishTiles = ArrayList<Pair<Finish, PictureTile>>()
+    private val dayTiles = ArrayList<Pair<java.time.DayOfWeek, PictureTile>>()
+    private lateinit var weekStrip: View
+    private lateinit var weekLine: TextView
     private lateinit var styleName: TextView
     private lateinit var styleNote: TextView
     private lateinit var placeRow: Row
@@ -69,6 +72,8 @@ class SettingsActivity : Activity() {
         if (Crash.show(this, "Solco")) return
         // For the emulator walk: draw the previews at a given moment (Notturno at night)
         intent?.getStringExtra("night")?.let { v -> runCatching { Notturno.fixed = java.time.Instant.parse(v) } }
+        // Turno: Settings opens on the day being worn
+        Turno.editing = null
         // Solco's settings stay in Visconti, whatever the phone's light: the wallpaper is its own light
         Kit.dark = true
 
@@ -88,9 +93,9 @@ class SettingsActivity : Activity() {
         // What the chosen style shows, straight under the picture of it (3 Dec 2026): the name, then
         // what puts the grain where it is. Held at the tallest style's height, so choosing another
         // never makes the wallpaper or its action jump.
-        styleName = text(Prefs.style(this).title, 15f, Kit.CHAMPAGNE, 500).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        styleName = text(Prefs.shownStyle(this).title, 15f, Kit.CHAMPAGNE, 500).apply { gravity = Gravity.CENTER_HORIZONTAL }
         stage.add(styleName, px(16), fill = true)
-        styleNote = StyleNote(this, Prefs.style(this).note)
+        styleNote = StyleNote(this, Prefs.shownStyle(this).note)
         stage.add(styleNote, px(4), fill = true)
         // The one main action, under the wallpaper it sets, so it is in reach in every shape
         action = primary("Set as wallpaper") { setWallpaper() }
@@ -103,12 +108,33 @@ class SettingsActivity : Activity() {
         // to sit at the foot inside the doctrine card; the doctrine now lives on the site only.
         screen.add(howItWorks("The grain, a fast fold, and what you can read in it", DOCTRINE_NOTES), px(22))
 
+        // Turno (8 Dec 2026): a style and finish for each day of the week, arriving at dawn. On, the week
+        // shows as seven small wallpapers; the one picked is the day the tiles below choose for.
+        screen.section("Turno", Tier.APP)
+        screen.add(Card(this).apply {
+            row(Row(this@SettingsActivity, "A pairing for each day", "Choose a style and finish for each day of the week. Each day's arrives at dawn.",
+                Toggle(this@SettingsActivity, Turno.on(this@SettingsActivity)) { pickTurno(it) }))
+        })
+        val strip = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val days = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        java.time.DayOfWeek.values().forEachIndexed { i, d ->
+            val t = PictureTile(this, d.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()), false, 88,
+                { cv, w, h -> Turno.of(this, d).let { (st, fi) -> paintStill(this, cv, w, h, st, fi) } }) { pickDay(d) }
+            dayTiles += d to t
+            days.addView(t, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) leftMargin = px(6) })
+        }
+        strip.addView(days)
+        weekLine = text("", 13f, Kit.MUTED).apply { setPadding(px(4), px(10), 0, 0) }
+        strip.addView(weekLine)
+        weekStrip = strip
+        screen.add(strip, px(14))
+
         screen.section("Style", Tier.APP)
         Style.values().sortedBy { it.title }.chunked(2).forEachIndexed { r, pair ->
             val styleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             pair.forEachIndexed { i, s ->
-                val t = PictureTile(this, s.title, Prefs.style(this) == s, 168,
-                    { cv, w, h -> paintStill(this, cv, w, h, s, Prefs.finish(this)) }) { pickStyle(s) }
+                val t = PictureTile(this, s.title, Prefs.shownStyle(this) == s, 168,
+                    { cv, w, h -> paintStill(this, cv, w, h, s, Prefs.shownFinish(this)) }) { pickStyle(s) }
                 styleTiles += s to t
                 styleRow.addView(t, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) leftMargin = px(12) })
             }
@@ -161,8 +187,8 @@ class SettingsActivity : Activity() {
         Finish.values().sortedBy { it.title }.chunked(3).forEachIndexed { r, trio ->
             val finishRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             trio.forEachIndexed { i, f ->
-                val t = PictureTile(this, f.title, Prefs.finish(this) == f, 132,
-                    { cv, w, h -> paintStill(this, cv, w, h, Prefs.style(this), f) }) { pickFinish(f) }
+                val t = PictureTile(this, f.title, Prefs.shownFinish(this) == f, 132,
+                    { cv, w, h -> paintStill(this, cv, w, h, Prefs.shownStyle(this), f) }) { pickFinish(f) }
                 finishTiles += f to t
                 finishRow.addView(t, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) leftMargin = px(10) })
             }
@@ -184,6 +210,7 @@ class SettingsActivity : Activity() {
         setContentView(root)
         window.decorView.setBackgroundColor(Kit.GROUND)
         stage.record(root, preview, action)
+        syncWeek()
         syncTronco()
         syncOrma()
     }
@@ -198,6 +225,7 @@ class SettingsActivity : Activity() {
         showNight()
         showPlace()
         if (Sky.hasLocation(this)) Sky.follow(this) { moved -> showPlace(); if (moved) repaintAll() }
+        syncWeek()
         syncTronco()
         syncOrma()
         fillDiag()
@@ -259,8 +287,9 @@ class SettingsActivity : Activity() {
     }
 
     private fun pickStyle(s: Style) {
-        if (Prefs.style(this) == s) return
+        if (Prefs.shownStyle(this) == s) return
         Prefs.setStyle(this, s)
+        repaintDay()
         styleTiles.forEach { (k, t) -> t.refresh(k == s, false) }
         finishTiles.forEach { (_, t) -> t.refresh(t.chosen, true) }
         styleName.text = s.title
@@ -273,29 +302,83 @@ class SettingsActivity : Activity() {
     }
 
     private fun pickFinish(f: Finish) {
-        if (Prefs.finish(this) == f) return
+        if (Prefs.shownFinish(this) == f) return
         Prefs.setFinish(this, f)
+        repaintDay()
         finishTiles.forEach { (k, t) -> t.refresh(k == f, false) }
         styleTiles.forEach { (_, t) -> t.refresh(t.chosen, true) }
         preview.rebuild()
     }
 
+    /** Turno on or off. On the first time, the week is laid out from today's choice (see [Turno.setOn]). */
+    private fun pickTurno(on: Boolean) {
+        Turno.setOn(this, on)
+        Turno.editing = null
+        showShown()
+    }
+
+    /** A day picked in the week: the tiles and the wallpaper above now show and choose for that day. */
+    private fun pickDay(d: java.time.DayOfWeek) {
+        if (Turno.shownDay() == d) return
+        Turno.editing = d
+        showShown()
+        preview.stir(1)
+    }
+
+    /** Everything that shows the style and finish, after the day shown (or Turno itself) changed. */
+    private fun showShown() {
+        val s = Prefs.shownStyle(this); val f = Prefs.shownFinish(this)
+        styleTiles.forEach { (k, t) -> t.refresh(k == s, true) }
+        finishTiles.forEach { (k, t) -> t.refresh(k == f, true) }
+        styleName.text = s.title
+        styleNote.text = s.note
+        syncWeek()
+        syncTronco()
+        syncOrma()
+        preview.rebuild()
+    }
+
+    /** The picked day's small wallpaper, after its style or finish changed. */
+    private fun repaintDay() {
+        if (!Turno.on(this)) return
+        val d = Turno.shownDay()
+        dayTiles.forEach { (k, t) -> if (k == d) t.refresh(true, true) }
+        syncWeek()
+    }
+
+    private fun syncWeek() {
+        val on = Turno.on(this)
+        weekStrip.visibility = if (on) View.VISIBLE else View.GONE
+        if (!on) return
+        val shown = Turno.shownDay()
+        dayTiles.forEach { (k, t) -> t.refresh(k == shown, false) }
+        val worn = Turno.wornDay().dayOfWeek
+        fun name(d: java.time.DayOfWeek) = d.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
+        val (s, f) = Turno.of(this, shown)
+        val pairing = "${name(shown)}: ${s.title} in ${f.title}"
+        val next = Turno.nextDawn()?.atZone(java.time.ZoneId.systemDefault())
+        val arrives = next?.let { "${name(worn.plus(1))}'s arrives at dawn, ${it.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))}." }
+            ?: "${name(worn.plus(1))}'s arrives at midnight, with no sunrise here."
+        weekLine.text = if (shown == worn) "$pairing, worn now. $arrives" else "$pairing, from that day's dawn."
+    }
+
     private fun showNight() { lunaNote.text = runCatching { Notturno.describe(Prefs.notturno(this)) }.getOrDefault("") }
 
     private fun repaintAll() {
+        dayTiles.forEach { (_, t) -> t.refresh(t.chosen, true) }
         styleTiles.forEach { (_, t) -> t.refresh(t.chosen, true) }
         finishTiles.forEach { (_, t) -> t.refresh(t.chosen, true) }
         preview.rebuild()
     }
 
     private fun syncTronco() {
-        val on = Prefs.style(this) == Style.TRONCO
+        val on = Prefs.shownStyle(this) == Style.TRONCO
         troncoCard.visibility = if (on) View.VISIBLE else View.GONE
         if (on) { val n = Growth.days(this); troncoCount.text = if (n == 1) "1 day" else "$n days" }
     }
 
     private fun syncOrma() {
-        val on = Prefs.style(this) == Style.ORMA
+        val on = Prefs.shownStyle(this) == Style.ORMA
         ormaCard.visibility = if (on) View.VISIBLE else View.GONE
         if (!on) return
         when {
@@ -316,7 +399,7 @@ class SettingsActivity : Activity() {
                             Scene(b.width(), b.height(), dp, Style.ORMA, FloatArray(0), walk = Steps.today(this),
                                 walkNow = Steps.nowMinute(), walkDay = java.time.LocalDate.now().toEpochDay()).perPrint
                         }.getOrDefault(100)
-                        runOnUiThread { if (Prefs.style(this) == Style.ORMA && Steps.allowed(this)) say(per) }
+                        runOnUiThread { if (Prefs.shownStyle(this) == Style.ORMA && Steps.allowed(this)) say(per) }
                     }.start()
                 }
             }

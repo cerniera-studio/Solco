@@ -98,6 +98,8 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         if (s.style == Style.SENTIERO && Trail.version != builtTrail && !tracking) dirtyBuild = true
         // Orma: a new day smooths the sand; new steps press new prints (relaid on the minute, never mid-step)
         if (s.style == Style.ORMA && (LocalDate.now() != builtDay || Steps.count(ctx) / 25 != builtSteps / 25)) dirtyBuild = true
+        // Turno: dawn has brought the next day's pairing
+        if (Turno.on(ctx) && Turno.worn(ctx).let { it.first != s.style || it.second != finish }) dirtyBuild = true
         // Deserto and Orma: a new reading of the weather
         if (s.style.readsWeather && (Weather.now(ctx)?.at ?: 0L) != builtWx) dirtyBuild = true
         // Copertina: the sleeve's colours (or the strength) changed since the grain was coloured

@@ -66,8 +66,9 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
 
     fun rebuild() {
         if (width <= 0 || height <= 0) return
-        val style = Prefs.style(context)
-        finish = Prefs.finish(context)
+        // Settings' preview shows the day it is showing (Turno), which may not be the day being worn
+        val style = Prefs.shownStyle(context)
+        finish = Prefs.shownFinish(context)
         val dp = resources.displayMetrics.density
         val (lvl, chg) = Power.read(context)
         val sky = Sky.now(Prefs.notturno(context), Notturno.previewAt)
@@ -84,7 +85,7 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
             walkDay = java.time.LocalDate.now().toEpochDay(),
             gusts = if (style == Style.ORMA) (if (Steps.count(context) == 0) Gusts.sample() else Gusts.today(context)) else FloatArray(0))
         // Deserto and Orma: a fresh reading if one is due, then the wind as it is now
-        if (style.readsWeather && Weather.due(context)) Weather.fetch(context) { post { if (Prefs.style(context).readsWeather) rebuild() } }
+        if (style.readsWeather && Weather.due(context)) Weather.fetch(context) { post { if (Prefs.shownStyle(context).readsWeather) rebuild() } }
         back?.recycle(); disc?.recycle(); spark?.recycle()
         Copertina.read(context)
         back = Backdrop.paint(s, finish)
