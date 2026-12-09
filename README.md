@@ -24,7 +24,7 @@ In alphabetical order, as Settings shows them.
 
 ## Turno
 
-A style and a finish for each day of the week. Turn it on in Settings and the week appears as seven small wallpapers; pick a day, then its style and finish. Each day's pairing arrives at dawn, the real sunrise where you are, so the night still wears yesterday's. Where the sun doesn't rise it changes at midnight. The first time it is turned on the week is laid out from today's choice, each day after taking the next style and the next finish, so the week wears every one once. Turned off, the wallpaper keeps today's pairing.
+A style and a finish for each day of the week. Turn it on in Settings and the week appears as seven small wallpapers; pick a day, then its style and finish. Each day's pairing arrives at dawn, the real sunrise where you are, so the night still wears yesterday's. Where the sun doesn't rise it changes at midnight. Every Monday at dawn the week turns: each day keeps its style and its finish moves on to the next, so no day wears last week's pairing, and over seven weeks each style wears all seven finishes. The first time it is turned on the week is laid out from today's choice, each day after taking the next style and the next finish, so the week wears every one once. Turned off, the wallpaper keeps today's pairing.
 
 ## In every style
 
@@ -78,7 +78,7 @@ At the foot of Settings: whether the wallpaper has drawn on the cover screen and
 | `Watch.kt` | The fold as the wallpaper sees it, Tronco's daily record, diagnostics |
 | `Painters.kt` | Ground and grooves, the sun and moon, and the Canvas painter for Settings |
 | `Look.kt` | Finishes, styles, saved choices |
-| `Turno.kt` | Turno's week: the pairing for each day, and the dawn it changes at |
+| `Turno.kt` | Turno's week: the pairing for each day, the dawn it changes at, and the weekly turn of the finishes |
 | `SettingsActivity.kt`, `Views.kt`, `Kit.kt` | Settings in the family's kit |
 | `tools/preview.html` | The browser preview Solco was designed in |
 | `Sipario.kt` | Sipario's five scenes, drawn with a Canvas in one world at the Fold's scale |
