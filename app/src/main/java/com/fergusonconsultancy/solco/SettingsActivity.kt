@@ -112,7 +112,7 @@ class SettingsActivity : Activity() {
         // shows as seven small wallpapers; the one picked is the day the tiles below choose for.
         screen.section("Turno", Tier.APP)
         screen.add(Card(this).apply {
-            row(Row(this@SettingsActivity, "A pairing for each day", "Choose a style and finish for each day of the week. Each day's arrives at dawn.",
+            row(Row(this@SettingsActivity, "A pairing for each day", "Choose a style and finish for each day. Each day's arrives at dawn, and every Monday the finishes move on one, so no day repeats last week's.",
                 Toggle(this@SettingsActivity, Turno.on(this@SettingsActivity)) { pickTurno(it) }))
         })
         val strip = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

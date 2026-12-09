@@ -15,12 +15,19 @@ import java.time.ZoneId
  * midnight: before dawn the wallpaper still wears yesterday's pairing, as the night still belongs to
  * yesterday. Where there is no sunrise (polar night or day) it changes at midnight.
  *
- * Kept as "turno" (on or off) and "turno_week", seven STYLE:FINISH pairs from Monday. Both are look
- * keys, so a change in Settings redraws the wallpaper at once.
+ * The week turns (9 Dec 2026): each Monday at dawn every day's finish moves on to the next in Settings'
+ * order, while its style stays. No day wears last week's pairing, and over seven weeks each style wears
+ * all seven finishes, so all 49 pairings come round before a week repeats.
+ *
+ * Kept as "turno" (on or off), "turno_week" (seven STYLE:FINISH pairs from Monday, as they stood in the
+ * anchor week) and "turno_anchor" (that week's Monday, as an epoch day). All are look keys, so a change
+ * in Settings redraws the wallpaper at once. What Settings shows and edits is always this week's.
  */
 object Turno {
     const val ON = "turno"
     const val WEEK = "turno_week"
+    const val ANCHOR = "turno_anchor"
+    private val FINISHES get() = Finish.values().sortedBy { it.title }
 
     /** The day Settings is showing, or null for the day being worn. Settings only: the wallpaper never reads it. */
     @Volatile var editing: DayOfWeek? = null
@@ -41,8 +48,28 @@ object Turno {
         return Sky.day(today.plusDays(1), zone).sunrise
     }
 
-    /** The week, Monday first. Unset days are filled from the single choice. */
+    /** The Monday of the week being worn: a week begins at Monday's dawn. */
+    private fun monday(): LocalDate = wornDay().let { it.minusDays((it.dayOfWeek.value - 1).toLong()) }
+
+    /** How many places the finishes have moved on since the anchor week, 0 to 6. */
+    private fun turn(c: Context): Int {
+        val p = Prefs.of(c)
+        val now = monday().toEpochDay()
+        if (!p.contains(ANCHOR)) { p.edit().putLong(ANCHOR, now).apply(); return 0 }
+        return Math.floorMod(Math.floorDiv(now - p.getLong(ANCHOR, now), 7L), 7L).toInt()
+    }
+
+    /** A finish moved on (or back, for a negative [by]) by [by] places in Settings' order. */
+    private fun move(f: Finish, by: Int) = FINISHES.let { l -> l[Math.floorMod(l.indexOf(f) + by, l.size)] }
+
+    /** This week, Monday first: the anchor week's styles, with the finishes moved on by the weeks since. */
     fun week(c: Context): List<Pair<Style, Finish>> {
+        val k = turn(c)
+        return anchorWeek(c).map { (s, f) -> s to move(f, k) }
+    }
+
+    /** The anchor week as saved. Unset days are filled from the single choice. */
+    private fun anchorWeek(c: Context): List<Pair<Style, Finish>> {
         val base = Prefs.single(c)
         val saved = (Prefs.of(c).getString(WEEK, null) ?: "").split(";")
         return (0 until 7).map { i ->
@@ -61,10 +88,12 @@ object Turno {
     /** The day Settings shows: the one being edited, else the one being worn. */
     fun shownDay(): DayOfWeek = editing ?: wornDay().dayOfWeek
 
+    /** Sets a day's pairing for this week; the weeks after turn on from it. */
     fun set(c: Context, d: DayOfWeek, s: Style? = null, f: Finish? = null) {
-        val w = week(c).toMutableList()
+        val k = turn(c)
+        val w = anchorWeek(c).toMutableList()
         val (s0, f0) = w[d.value - 1]
-        w[d.value - 1] = (s ?: s0) to (f ?: f0)
+        w[d.value - 1] = (s ?: s0) to (f?.let { move(it, -k) } ?: f0)
         save(c, w)
     }
 
@@ -80,7 +109,8 @@ object Turno {
         val p = Prefs.of(c)
         if (want && !p.contains(WEEK)) {
             val styles = Style.values().sortedBy { it.title }
-            val finishes = Finish.values().sortedBy { it.title }
+            val finishes = FINISHES
+            p.edit().putLong(ANCHOR, monday().toEpochDay()).apply()
             val (s, f) = Prefs.single(c)
             val today = wornDay().dayOfWeek.value - 1
             val si = styles.indexOf(s); val fi = finishes.indexOf(f)
