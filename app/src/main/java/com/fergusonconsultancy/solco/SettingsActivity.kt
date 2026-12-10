@@ -342,11 +342,14 @@ class SettingsActivity : Activity() {
         preview.rebuild()
     }
 
-    /** The picked day's small wallpaper, after its style or finish changed. */
+    /**
+     * The small wallpapers whose pairing changed: the picked day's, and the day it swapped with when the
+     * style or finish chosen was that day's (every day wears its own).
+     */
     private fun repaintDay() {
         if (!Turno.on(this)) return
         val d = Turno.shownDay()
-        dayTiles.forEach { (k, t) -> if (k == d) t.refresh(true, true) }
+        dayTiles.forEach { (k, t) -> if (k == d || k == Turno.swapped) t.refresh(k == d, true) }
         syncWeek()
     }
 
@@ -363,7 +366,9 @@ class SettingsActivity : Activity() {
         val next = Turno.nextDawn()?.atZone(java.time.ZoneId.systemDefault())
         val arrives = next?.let { "${name(worn.plus(1))}'s arrives at dawn, ${it.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))}." }
             ?: "${name(worn.plus(1))}'s arrives at midnight, with no sunrise here."
-        weekLine.text = if (shown == worn) "$pairing, worn now. $arrives" else "$pairing, from that day's dawn."
+        val swap = Turno.swapped?.let { o -> Turno.of(this, o).let { (os, of) -> " ${name(o)} takes ${os.title} in ${of.title}, so no two days match." } } ?: ""
+        Turno.swapped = null
+        weekLine.text = (if (shown == worn) "$pairing, worn now. $arrives" else "$pairing, from that day's dawn.") + swap
     }
 
     private fun showNight() { lunaNote.text = runCatching { Notturno.describe(Prefs.notturno(this)) }.getOrDefault("") }
