@@ -19,6 +19,13 @@ import java.time.ZoneId
  * order, while its style stays. No day wears last week's pairing, and over seven weeks each style wears
  * all seven finishes, so all 49 pairings come round before a week repeats.
  *
+ * Every day its own (10 Dec 2026): the week wears each of the seven styles once and each of the seven
+ * finishes once, so no two days share a style or a finish. Choosing a style or finish another day has
+ * swaps the two days' (that day takes the one given up), and a week saved with repeats is mended the
+ * first time it is read: the day being worn keeps its pairing, and from it round the week each repeat
+ * takes the next style or finish not yet worn. The Monday turn moves every finish on by the same step,
+ * so the week stays all different.
+ *
  * Kept as "turno" (on or off), "turno_week" (seven STYLE:FINISH pairs from Monday, as they stood in the
  * anchor week) and "turno_anchor" (that week's Monday, as an epoch day). All are look keys, so a change
  * in Settings redraws the wallpaper at once. What Settings shows and edits is always this week's.
@@ -29,8 +36,13 @@ object Turno {
     const val ANCHOR = "turno_anchor"
     private val FINISHES get() = Finish.values().sortedBy { it.title }
 
+    private val STYLES get() = Style.values().sortedBy { it.title }
+
     /** The day Settings is showing, or null for the day being worn. Settings only: the wallpaper never reads it. */
     @Volatile var editing: DayOfWeek? = null
+
+    /** The other day a choice in Settings swapped with, so Settings can say so. Settings only. */
+    @Volatile var swapped: DayOfWeek? = null
 
     fun on(c: Context) = Prefs.of(c).getBoolean(ON, false)
 
@@ -68,16 +80,44 @@ object Turno {
         return anchorWeek(c).map { (s, f) -> s to move(f, k) }
     }
 
-    /** The anchor week as saved. Unset days are filled from the single choice. */
+    /** The anchor week as saved, every day its own style and finish (mended and saved if it was not). */
     private fun anchorWeek(c: Context): List<Pair<Style, Finish>> {
         val base = Prefs.single(c)
         val saved = (Prefs.of(c).getString(WEEK, null) ?: "").split(";")
-        return (0 until 7).map { i ->
+        val w = (0 until 7).map { i ->
             val a = saved.getOrNull(i)?.split(":")
             val s = a?.getOrNull(0)?.let { runCatching { Style.valueOf(Prefs.carry(it)) }.getOrNull() } ?: base.first
             val f = a?.getOrNull(1)?.let { runCatching { Finish.valueOf(it) }.getOrNull() } ?: base.second
             s to f
         }
+        val mended = distinct(w, wornDay().dayOfWeek.value - 1)
+        if (mended != w) save(c, mended)
+        return mended
+    }
+
+    /**
+     * The week with no style and no finish worn twice. The day at [keep] keeps its pairing; from it round
+     * the week, a day whose style (or finish) an earlier day already wears takes the next one after it in
+     * Settings' order that no day has yet. Days that are already their own are left as they are.
+     */
+    internal fun distinct(w: List<Pair<Style, Finish>>, keep: Int): List<Pair<Style, Finish>> {
+        fun <T> mend(xs: List<T>, all: List<T>): List<T> {
+            val out = xs.toMutableList()
+            val order = (0 until 7).map { (keep + it) % 7 }
+            val seen = mutableSetOf<T>()
+            val repeats = mutableListOf<Int>()
+            order.forEach { i -> if (!seen.add(out[i])) repeats += i }
+            val free = all.filter { it !in seen }.toMutableList()
+            repeats.forEach { i ->
+                val at = all.indexOf(out[i])
+                val pick = (1..all.size).map { all[(at + it) % all.size] }.first { it in free }
+                free.remove(pick); out[i] = pick
+            }
+            return out
+        }
+        val styles = mend(w.map { it.first }, STYLES)
+        val finishes = mend(w.map { it.second }, FINISHES)
+        return styles.zip(finishes)
     }
 
     fun of(c: Context, d: DayOfWeek) = week(c)[d.value - 1]
@@ -88,12 +128,29 @@ object Turno {
     /** The day Settings shows: the one being edited, else the one being worn. */
     fun shownDay(): DayOfWeek = editing ?: wornDay().dayOfWeek
 
-    /** Sets a day's pairing for this week; the weeks after turn on from it. */
+    /**
+     * Sets a day's pairing for this week; the weeks after turn on from it. A style or finish another day
+     * already wears is swapped: that day takes the one this day gives up, so every day stays its own.
+     */
     fun set(c: Context, d: DayOfWeek, s: Style? = null, f: Finish? = null) {
         val k = turn(c)
         val w = anchorWeek(c).toMutableList()
-        val (s0, f0) = w[d.value - 1]
-        w[d.value - 1] = (s ?: s0) to (f?.let { move(it, -k) } ?: f0)
+        val i = d.value - 1
+        val (s0, f0) = w[i]
+        swapped = null
+        if (s != null && s != s0) {
+            val j = w.indexOfFirst { it.first == s }
+            if (j >= 0 && j != i) { w[j] = s0 to w[j].second; swapped = DayOfWeek.of(j + 1) }
+            w[i] = s to w[i].second
+        }
+        if (f != null) {
+            val fa = move(f, -k)
+            if (fa != f0) {
+                val j = w.indexOfFirst { it.second == fa }
+                if (j >= 0 && j != i) { w[j] = w[j].first to f0; swapped = DayOfWeek.of(j + 1) }
+                w[i] = w[i].first to fa
+            }
+        }
         save(c, w)
     }
 
@@ -108,7 +165,7 @@ object Turno {
     fun setOn(c: Context, want: Boolean) {
         val p = Prefs.of(c)
         if (want && !p.contains(WEEK)) {
-            val styles = Style.values().sortedBy { it.title }
+            val styles = STYLES
             val finishes = FINISHES
             p.edit().putLong(ANCHOR, monday().toEpochDay()).apply()
             val (s, f) = Prefs.single(c)
