@@ -1,8 +1,10 @@
 package com.fergusonconsultancy.solco
 
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -800,10 +802,12 @@ class Scene(
 
     /**
      * Alba (11 Dec 2026): Turno's new pairing rises out of the crease the first time it is seen after
-     * sunrise. Every grain starts on the hinge line (the main screen's crease, the cover's hinge edge),
-     * straight across from its home, so the crease shows for a moment as a seam of grain; then each grain
-     * is let go, nearest the crease first, and eases out to its home with a soft give at the end. The
-     * ground's grooves and the sun come up with it. About two and a half seconds; nothing runs after.
+     * sunrise. Every grain starts in a soft band about the hinge line (the main screen's crease, the
+     * cover's hinge edge), straight across from its home. It all sets out almost together, the far grain
+     * travelling longer, so the pairing grows out of the crease with no seam left behind; the front is
+     * uneven (slow swells along the crease, and a little jitter), and each grain lifts on a low arc as it
+     * goes and comes down to its place with a soft give (11 Dec, softer). The ground's grooves and the sun
+     * come up with it. Under three seconds; nothing runs after.
      */
     var rising = false
         private set
@@ -832,17 +836,28 @@ class Scene(
         val el = (now - riseT0).toFloat()
         risen = ((el - RISE_GROUND_FROM) / RISE_GROUND).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
         var done = true
+        val len = if (creaseUpright) h.toFloat() else w.toFloat()
         for (i in 0 until n) {
-            val d = (if (creaseUpright) abs(hx[i] - creaseAt) else abs(hy[i] - creaseAt)) / creaseFar
-            val t = ((el - d * RISE_SPREAD - hash[i] * RISE_JITTER) / RISE_EACH).coerceIn(0f, 1f)
+            val along = (if (creaseUpright) hy[i] else hx[i]) / len
+            val home = if (creaseUpright) hx[i] else hy[i]
+            val d = abs(home - creaseAt) / creaseFar
+            // A second, independent draw from the grain's hash
+            val h2 = (hash[i] * 7.13f + .37f).let { it - floor(it) }
+            // The front is uneven: slow swells along the crease, so it arrives as a ragged edge, not a straight one
+            val ragged = .5f + .25f * (sin(along * 6.1f + 1.3f) + sin(along * 14.7f + 4.1f))
+            // All of it sets out almost together, the far grain travelling longer: it grows out of the crease, leaving no seam
+            val t = ((el - d * RISE_SPREAD - ragged * RISE_RAGGED - h2 * RISE_JITTER) / (RISE_EACH + d * RISE_FAR)).coerceIn(0f, 1f)
             if (t < 1f) done = false
             // Ease out with a soft give at the end (a back ease, held small): grain is soft
             val u = t - 1f
             val e = 1f + (RISE_GIVE + 1f) * u * u * u + RISE_GIVE * u * u
-            // From the crease, straight across: a grain a hair off the line, so the seam has some grain
-            val sx0 = if (creaseUpright) creaseAt + (hash[i] - .5f) * 3f * dp - hx[i] else 0f
-            val sy0 = if (creaseUpright) 0f else creaseAt + (hash[i] - .5f) * 3f * dp - hy[i]
-            ox[i] = sx0 * (1f - e); oy[i] = sy0 * (1f - e)
+            // Waiting in a soft band about the crease, thickest on the line itself, so there is no hard seam
+            val c = hash[i] - .5f
+            val start = creaseAt + c * abs(c) * 4f * RISE_BAND * dp
+            val across = (start - home) * (1f - e)
+            // Rising out of the crease: each grain lifts on an arc as it goes out, and comes down to its place
+            val lift = if (creaseUpright) -RISE_LIFT * abs(home - start) * (.6f + .8f * h2) * sin(PI.toFloat() * e.coerceIn(0f, 1f)) else 0f
+            if (creaseUpright) { ox[i] = across; oy[i] = lift } else { ox[i] = 0f; oy[i] = across }
         }
         if (done) { rising = false; risen = 1f; ox.fill(0f, 0, n); oy.fill(0f, 0, n) }
     }
@@ -980,13 +995,21 @@ class Scene(
     companion object {
         /** Alba's timings, in ms: how long each grain takes, the spread from the crease out, and a little jitter. */
         const val RISE_EACH = 1300f
-        const val RISE_SPREAD = 900f
-        const val RISE_JITTER = 200f
+        /** Extra time for the grain furthest from the crease, so it travels further without setting out later. */
+        const val RISE_FAR = 500f
+        const val RISE_SPREAD = 250f
+        /** How far the front runs ahead or behind along the crease, so its edge is uneven. */
+        const val RISE_RAGGED = 450f
+        const val RISE_JITTER = 300f
+        /** The soft band about the crease the grain waits in, in dp either side. */
+        const val RISE_BAND = 14f
+        /** How high a grain lifts on its way out, as a share of the distance it travels. */
+        const val RISE_LIFT = .15f
         /** The ground's grooves and the sun come up from 300 ms in, over 1.6 s. */
         const val RISE_GROUND_FROM = 300f
-        const val RISE_GROUND = 1600f
+        const val RISE_GROUND = 1800f
         /** How far a grain gives past home before settling (a back ease's overshoot, kept small). */
-        const val RISE_GIVE = .6f
+        const val RISE_GIVE = .4f
     }
 
     /** Interleaved x, y for every grain. */
