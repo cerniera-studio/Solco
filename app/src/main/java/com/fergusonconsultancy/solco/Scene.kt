@@ -798,7 +798,57 @@ class Scene(
     /** Concentrato's fill-back: the share of the emptiness left after each frame at rest. */
     private var decay = .95f
 
+    /**
+     * Alba (11 Dec 2026): Turno's new pairing rises out of the crease the first time it is seen after
+     * sunrise. Every grain starts on the hinge line (the main screen's crease, the cover's hinge edge),
+     * straight across from its home, so the crease shows for a moment as a seam of grain; then each grain
+     * is let go, nearest the crease first, and eases out to its home with a soft give at the end. The
+     * ground's grooves and the sun come up with it. About two and a half seconds; nothing runs after.
+     */
+    var rising = false
+        private set
+    private var riseT0 = 0L
+    /** How far the ground, its grooves and the sun have come up: 0 (the bare ground) to 1 (as built). */
+    var risen = 1f
+        private set
+    /** The crease on this surface: an upright line at [creaseAt] across x, or a level one across y. */
+    private val creaseUpright = quarter == 0
+    private val creaseAt: Float = when {
+        creaseUpright -> if (cover) 0f else w / 2f
+        cover -> if (quarter == 1) h.toFloat() else 0f
+        else -> h / 2f
+    }
+    private val creaseFar: Float = if (creaseUpright) max(creaseAt, w - creaseAt) else max(creaseAt, h - creaseAt)
+
+    fun rise(now: Long) {
+        if (n == 0) return
+        rising = true; riseT0 = now; risen = 0f; empty = 0f
+        kick.fill(0f); vx.fill(0f); vy.fill(0f)
+        settle(now)
+    }
+
+    /** One frame of Alba: each grain's offset from home, by when it was let go. */
+    private fun settle(now: Long) {
+        val el = (now - riseT0).toFloat()
+        risen = ((el - RISE_GROUND_FROM) / RISE_GROUND).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+        var done = true
+        for (i in 0 until n) {
+            val d = (if (creaseUpright) abs(hx[i] - creaseAt) else abs(hy[i] - creaseAt)) / creaseFar
+            val t = ((el - d * RISE_SPREAD - hash[i] * RISE_JITTER) / RISE_EACH).coerceIn(0f, 1f)
+            if (t < 1f) done = false
+            // Ease out with a soft give at the end (a back ease, held small): grain is soft
+            val u = t - 1f
+            val e = 1f + (RISE_GIVE + 1f) * u * u * u + RISE_GIVE * u * u
+            // From the crease, straight across: a grain a hair off the line, so the seam has some grain
+            val sx0 = if (creaseUpright) creaseAt + (hash[i] - .5f) * 3f * dp - hx[i] else 0f
+            val sy0 = if (creaseUpright) 0f else creaseAt + (hash[i] - .5f) * 3f * dp - hy[i]
+            ox[i] = sx0 * (1f - e); oy[i] = sy0 * (1f - e)
+        }
+        if (done) { rising = false; risen = 1f; ox.fill(0f, 0, n); oy.fill(0f, 0, n) }
+    }
+
     fun stir(dir: Int, fast: Boolean, concentrato: Boolean, now: Long, depth: Float = .75f, linger: Float = .95f) {
+        if (rising) return
         val k0 = (if (fast) 7.5f else 4.2f) * dp * dir
         val spread = if (fast) 260f else 520f
         for (i in 0 until n) {
@@ -827,6 +877,7 @@ class Scene(
 
     /** A finger: grain yields under it and is dragged a little with it; neighbours follow. */
     fun touch(x: Float, y: Float, down: Boolean) {
+        if (rising) { pressed = false; return }
         if (orbita) {
             if (!down) { bowHeld = false; pressed = false; return }
             if (!bowHeld && bow < .02f) { bowX = x; bowY = y }
@@ -857,6 +908,7 @@ class Scene(
     fun step(now: Long): Boolean {
         val dt = if (last == 0L) 1f else min(2.5f, (now - last) / 16.67f).coerceAtLeast(.1f)
         last = now
+        if (rising) { settle(now); if (!rising) last = 0L; return true }
         val k = .010f * dt
         val damp = .915f.pow(dt)
         var energy = 0f
@@ -923,6 +975,18 @@ class Scene(
         val moving = energy > .01f * dp || pressed || empty > 0f || breathing
         if (!moving) last = 0L
         return moving
+    }
+
+    companion object {
+        /** Alba's timings, in ms: how long each grain takes, the spread from the crease out, and a little jitter. */
+        const val RISE_EACH = 1300f
+        const val RISE_SPREAD = 900f
+        const val RISE_JITTER = 200f
+        /** The ground's grooves and the sun come up from 300 ms in, over 1.6 s. */
+        const val RISE_GROUND_FROM = 300f
+        const val RISE_GROUND = 1600f
+        /** How far a grain gives past home before settling (a back ease's overshoot, kept small). */
+        const val RISE_GIVE = .6f
     }
 
     /** Interleaved x, y for every grain. */

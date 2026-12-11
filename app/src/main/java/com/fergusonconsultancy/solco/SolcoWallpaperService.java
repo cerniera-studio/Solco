@@ -278,6 +278,8 @@ public class SolcoWallpaperService extends WallpaperService {
             super.onVisibilityChanged(v);
             visible = v;
             if (view == null) return;
+            // Alba rises only where it can be seen
+            renderer.setVisible(v);
             if (v) {
                 view.onResume();
                 listen(true);
