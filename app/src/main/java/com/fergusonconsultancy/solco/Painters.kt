@@ -155,10 +155,15 @@ class ScenePainter {
     private var buf = Array(6) { FloatArray(0) }
     private val cnt = IntArray(6)
     private val paint = Paint().apply { strokeCap = Paint.Cap.SQUARE }
+    private val veilPaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     fun draw(cv: Canvas, s: Scene, f: Finish, back: Bitmap, disc: Bitmap?, dx: Float, dy: Float, dot: Float,
              sparks: List<FloatArray> = emptyList(), spark: Bitmap? = null, tint: Boolean = false) {
-        cv.drawBitmap(back, 0f, 0f, null)
+        // Alba: while the grain rises, the grooves and the sun come up from the bare ground
+        val up = s.risen
+        val veil = if (up < 1f) veilPaint.apply { alpha = (up * 255).toInt() } else null
+        if (veil != null) cv.drawColor(f.ground or 0xFF000000.toInt())
+        cv.drawBitmap(back, 0f, 0f, veil)
         if (buf[0].size < s.n * 2) buf = Array(6) { FloatArray(s.n * 2) }
         cnt.fill(0)
         val e = s.empty
@@ -174,10 +179,10 @@ class ScenePainter {
             paint.color = withAlpha(if (tint) Copertina.grain(f, bi / 2) else f.grain[bi / 2], f.grainA * (if (bi % 2 == 1) .25f else 1f))
             cv.drawPoints(buf[bi], 0, cnt[bi], paint)
         }
-        if (disc != null) cv.drawBitmap(disc, dx - disc.width / 2f, dy - disc.height / 2f, null)
+        if (disc != null) cv.drawBitmap(disc, dx - disc.width / 2f, dy - disc.height / 2f, veil)
         if (spark != null) for (p in sparks) {
             val hw = p[2] / 2f
-            cv.drawBitmap(spark, null, RectF(p[0] - hw, p[1] - hw, p[0] + hw, p[1] + hw), null)
+            cv.drawBitmap(spark, null, RectF(p[0] - hw, p[1] - hw, p[0] + hw, p[1] + hw), veil)
         }
     }
 }

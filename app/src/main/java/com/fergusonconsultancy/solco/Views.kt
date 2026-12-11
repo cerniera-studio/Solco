@@ -102,6 +102,12 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         invalidate()
     }
 
+    /** Alba: plays the dawn arrival, the pairing shown rising out of the crease. */
+    fun rise() {
+        scene?.rise(SystemClock.uptimeMillis())
+        invalidate()
+    }
+
     /** Plays a fast fold with Concentrato as chosen, so it can be seen without flicking the phone. */
     fun flick() {
         scene?.stir(1, true, true, SystemClock.uptimeMillis(), Prefs.depth(context).grain, Prefs.linger(context).decay)

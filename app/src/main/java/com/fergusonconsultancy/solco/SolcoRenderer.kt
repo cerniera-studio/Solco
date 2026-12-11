@@ -98,8 +98,15 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         if (s.style == Style.SENTIERO && Trail.version != builtTrail && !tracking) dirtyBuild = true
         // Orma: a new day smooths the sand; new steps press new prints (relaid on the minute, never mid-step)
         if (s.style == Style.ORMA && (LocalDate.now() != builtDay || Steps.count(ctx) / 25 != builtSteps / 25)) dirtyBuild = true
-        // Turno: dawn has brought the next day's pairing
-        if (Turno.on(ctx) && Turno.worn(ctx).let { it.first != s.style || it.second != finish }) dirtyBuild = true
+        // Turno: dawn has brought the next day's pairing. Alba: if it is yet to be seen arriving, yesterday's
+        // grain is not shown again while today's is made; the bare new ground waits for it to rise
+        if (Turno.on(ctx)) Turno.worn(ctx).let { (ws, wf) ->
+            if (ws != s.style || wf != finish) {
+                dirtyBuild = true
+                veil = if (visible && !preview && Alba.due(ctx, ws, wf)) wf.ground else null
+            }
+        }
+        albaCheck = true
         // Deserto and Orma: a new reading of the weather
         if (s.style.readsWeather && (Weather.now(ctx)?.at ?: 0L) != builtWx) dirtyBuild = true
         // Copertina: the sleeve's colours (or the strength) changed since the grain was coloured
@@ -151,6 +158,14 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
             else -> {}
         }
     }
+
+    /** Whether the wallpaper is in view (set by the engine): Alba rises only where it can be seen. */
+    @Volatile var visible = false
+
+    /** Alba: look whether today's pairing is yet to be seen arriving, once the scene for it is in. */
+    private var albaCheck = true
+    /** Alba: the new finish's ground, shown bare while today's grain is made (null: draw as usual). */
+    private var veil: Int? = null
 
     /** Whether the phone is locked, or this is the system's preview: the family's still is taken at neither. */
     @Volatile var locked = false
@@ -247,6 +262,8 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         reported = false
         lastBuildMs = p.ms
         stillDue = true
+        veil = null
+        albaCheck = true
         Log.d(TAG, "built ${s.style.name} ${finish.name} ${w}x$h, ${s.n} grains in ${p.ms} ms, cover=${s.cover}")
     }
 
@@ -306,8 +323,9 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         }
     }
 
-    private fun clearToGround() {
-        val g = finish.ground
+    private fun clearToGround() = clearTo(finish.ground)
+
+    private fun clearTo(g: Int) {
         GLES20.glClearColor(((g shr 16) and 0xFF) / 255f, ((g shr 8) and 0xFF) / 255f, (g and 0xFF) / 255f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
     }
@@ -315,17 +333,36 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
     private fun frame() {
         ready?.let { install(it) }
         if (dirtyBuild) startBuild()
+        veil?.let { if (dirtyBuild || building || ready != null) { clearTo(it); return } }
         val s = scene?.takeIf { it.w == w && it.h == h } ?: run { clearToGround(); return }
         if (dirtySky) paintSky()
         val now = SystemClock.uptimeMillis()
+        // Alba: the day's first sight of Turno's new pairing, which rises out of the crease
+        if (albaCheck && visible && !dirtyBuild && !building && ready == null) {
+            albaCheck = false
+            if (!preview && Alba.due(ctx, s.style, finish)) {
+                s.rise(now); Alba.seen(ctx)
+                Log.d(TAG, "Alba: ${s.style.name} ${finish.name} rises out of the crease")
+            }
+            veil = null
+        }
         if (pendingStir != 0) {
             s.stir(pendingStir, pendingFast, Prefs.concentrato(ctx), now, Prefs.depth(ctx).grain, Prefs.linger(ctx).decay)
             pendingStir = 0
         }
         val moving = s.step(now)
+        // Alba: the grooves and the sun come up from the bare ground as the grain rises
+        val up = s.risen
 
-        GLES20.glDisable(GLES20.GL_BLEND)
-        drawQuad(tex[0], 0f, 0f, w.toFloat(), h.toFloat())
+        if (up < 1f) {
+            clearToGround()
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            drawQuad(tex[0], 0f, 0f, w.toFloat(), h.toFloat(), up)
+        } else {
+            GLES20.glDisable(GLES20.GL_BLEND)
+            drawQuad(tex[0], 0f, 0f, w.toFloat(), h.toFloat())
+        }
 
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
@@ -355,11 +392,11 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         // Sveglia's dawn, when its alarm screen is see-through over Solco: over the grain, under the sun
         drawGlow(s)
         val half = discSize / 2f
-        if (shown) drawQuad(tex[1], disc[0] - half, disc[1] - half, disc[0] + half, disc[1] + half)
-        for (p in sparks) { val hw = p[2] / 2f; drawQuad(tex[3], p[0] - hw, p[1] - hw, p[0] + hw, p[1] + hw) }
+        if (shown) drawQuad(tex[1], disc[0] - half, disc[1] - half, disc[0] + half, disc[1] + half, up)
+        for (p in sparks) { val hw = p[2] / 2f; drawQuad(tex[3], p[0] - hw, p[1] - hw, p[0] + hw, p[1] + hw, up) }
 
         // A still for the family's glass (27 Nov 2026): after a build, then now and then; never while locked
-        if (!locked && !preview && !dirtyBuild && !building) {
+        if (!locked && !preview && !dirtyBuild && !building && !s.rising) {
             runCatching { Still.maybe(ctx, w, h, s.cover, fresh = stillDue) }.onFailure { Log.w(TAG, "still", it) }
             stillDue = false
         }
@@ -372,7 +409,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         if (moving) wake.run()
     }
 
-    private fun drawQuad(t: Int, x0: Float, y0: Float, x1: Float, y1: Float) {
+    private fun drawQuad(t: Int, x0: Float, y0: Float, x1: Float, y1: Float, alpha: Float = 1f) {
         quad.position(0)
         quad.put(floatArrayOf(x0, y0, 0f, 0f, x1, y0, 1f, 0f, x0, y1, 0f, 1f, x1, y1, 1f, 1f))
         GLES20.glUseProgram(progTex)
@@ -388,6 +425,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, t)
         GLES20.glUniform1i(GLES20.glGetUniformLocation(progTex, "uTex"), 0)
+        GLES20.glUniform1f(GLES20.glGetUniformLocation(progTex, "uA"), alpha)
         GLES20.glUniform2f(GLES20.glGetUniformLocation(progTex, "uRes"), w.toFloat(), h.toFloat())
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
         GLES20.glDisableVertexAttribArray(aPos)
@@ -462,7 +500,8 @@ void main() {
         private const val TEX_F = """
 precision mediump float;
 uniform sampler2D uTex;
+uniform float uA;
 varying vec2 vUv;
-void main() { gl_FragColor = texture2D(uTex, vUv); }"""
+void main() { gl_FragColor = texture2D(uTex, vUv) * uA; }"""
     }
 }

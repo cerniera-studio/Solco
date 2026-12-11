@@ -112,7 +112,7 @@ class SettingsActivity : Activity() {
         // shows as seven small wallpapers; the one picked is the day the tiles below choose for.
         screen.section("Turno", Tier.APP)
         screen.add(Card(this).apply {
-            row(Row(this@SettingsActivity, "A pairing for each day", "Choose a style and finish for each day. Each day's arrives at dawn, and every Monday the finishes move on one, so no day repeats last week's.",
+            row(Row(this@SettingsActivity, "A pairing for each day", "Choose a style and finish for each day. Each day's arrives at dawn and rises out of the crease the first time you see it. Every Monday the finishes move on one, so no day repeats last week's.",
                 Toggle(this@SettingsActivity, Turno.on(this@SettingsActivity)) { pickTurno(it) }))
         })
         val strip = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -126,6 +126,9 @@ class SettingsActivity : Activity() {
         strip.addView(days)
         weekLine = text("", 13f, Kit.MUTED).apply { setPadding(px(4), px(10), 0, 0) }
         strip.addView(weekLine)
+        // Alba (11 Dec 2026): plays the dawn arrival on the wallpaper above, for the day shown
+        strip.addView(primary("Show me the dawn", filled = false) { preview.rise() },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
         weekStrip = strip
         screen.add(strip, px(14))
 
