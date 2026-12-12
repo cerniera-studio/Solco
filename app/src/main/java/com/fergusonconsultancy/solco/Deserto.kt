@@ -87,11 +87,20 @@ class Dune(w: Int, h: Int, cover: Boolean, val lay: DesertoLayout, morning: Bool
         return max(main, max(floor, near))
     }
 
+    /**
+     * How open the sand at the last [light] call is to the sky, 0 to 1 (the up part of its normal): the
+     * shade face is lit by the open sky alone (12 Dec 2026), so a flatter shaded slope reads a little
+     * lighter than a steep one.
+     */
+    var open = 1f
+        private set
+
     fun light(x: Float, z: Float): Float {
         val e = .05f
         val hx = (height(x + e, z) - height(x - e, z)) / (2 * e)
         val hz = (height(x, z + e) - height(x, z - e)) / (2 * e)
         val n = sqrt(hx * hx + 1f + hz * hz)
+        open = 1f / n
         return max(0f, (-hx * lgx + lgy - hz * lgz) / n)
     }
 }

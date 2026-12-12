@@ -8,7 +8,7 @@ Built to Bellezza Necessaria, the Ferguson Consultancy Designs mandate: every el
 
 In alphabetical order, as Settings shows them.
 
-**Deserto.** One great dune across the crease, lit from the side the sun or moon is on and at its real height: a low light throws the shade long, a high one draws it in under the crest. When the real wind outside blows hard enough to move sand, a plume streams off the crest the way it blows. At night the sky holds a few stars. The wind (Deserto's and Orma's) is read from Open-Meteo (no key; only the place's latitude and longitude, to two places, are sent) every 20 minutes at most, and only while Deserto or Orma is on screen.
+**Deserto.** One dune, lit by the real sun or moon from the side it is on. Low light leaves most of the dune in shade; high light catches the whole face. When the wind outside is strong enough to lift sand, it blows off the crest the way the wind is going. Stars come out at night. The whole dune stands as one form: its shade face is sand lit by the open sky, the sky stays clean, and the plain below sits a step darker so the dune is the subject (12 Dec 2026). The wind (Deserto's and Orma's) is read from Open-Meteo (no key; only the place's latitude and longitude, to two places, are sent) every 20 minutes at most, and only while Deserto or Orma is on screen.
 
 **Marea.** The grain fills to the battery's level, foam at the surface and sediment at the floor. On charge the surface breathes; otherwise it is still.
 

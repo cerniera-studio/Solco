@@ -263,9 +263,19 @@ class Scene(
     /**
      * Deserto (25 Nov 2026). The dune is a true heightfield seen from a low eye (see [Dune]), cast
      * column by column from near to far, each cell lit by the low sun or moon and exposed for the
-     * brightest sand, as a camera would be. Grain then falls by the light, from a fixed number of
-     * tries, so the shade stays dark. The backlit crest catches a rim in the accent; at night the sky
-     * holds a few stars. Its clock was removed on 28 Nov 2026: the sky above the crest is left empty.
+     * brightest sand, as a camera would be. Its clock was removed on 28 Nov 2026: the sky above the
+     * crest is left empty.
+     *
+     * Clarity (12 Dec 2026). Before, the shade face fell almost as empty as the sky, so on the glass the
+     * dune read as a red line and a scatter of light, and the plain below, as bright as the lit face,
+     * took the eye. Now the whole dune stands as one solid form:
+     * - the shade face is sand lit by the open sky alone, a clear step above the empty sky and dimmer
+     *   than the lit face, so the silhouette is whole whichever side the light is on;
+     * - the sky is clean: only a few stars at night, thicker higher up, and no haze along the crest;
+     * - the crest is one clean edge, the accent where it is backlit and bright where the light catches it;
+     * - the plain below the horizon takes the same light at a lower exposure, eased in over the dune's
+     *   foot so nothing breaks, so the lit dune is the brightest sand on the glass and the subject.
+     * Tuned on renders of every light from a low dawn to a high noon, cover and main.
      */
     private fun genDeserto(): Int {
         val lay = DesertoLayout(w, h, cover)
@@ -277,6 +287,7 @@ class Scene(
         val cell = 2f * dp
         val cw = (w / cell).toInt() + 1; val ch = (h / cell).toInt() + 1
         val light = FloatArray(cw * ch) { -1f }
+        val open = FloatArray(cw * ch)
         val great = BooleanArray(cw * ch)
         val skyline = FloatArray(cw)
         for (i in 0 until cw) {
@@ -288,9 +299,9 @@ class Scene(
                 val hh = dune.height(xw, z)
                 val ys = lay.horizon + (dune.eye - hh) * dune.f / z
                 if (ys < ymax) {
-                    val b = dune.light(xw, z)
+                    val b = dune.light(xw, z); val o = dune.open
                     val j0 = max(0, (ys / cell).toInt()); val j1 = min(ch, (ymax / cell).toInt() + 1)
-                    for (j in j0 until j1) { val q = j * cw + i; if (light[q] < 0f) { light[q] = b; great[q] = hh > 2f } }
+                    for (j in j0 until j1) { val q = j * cw + i; if (light[q] < 0f) { light[q] = b; open[q] = o; great[q] = hh > 2f } }
                     ymax = ys
                 }
                 z *= 1.012f
@@ -306,23 +317,36 @@ class Scene(
         val rng = Rng(151)
         val budget = (cap * .88f).toInt()
         var k = 0
-        val tries = (cap * 1.7f).toInt()
+        val tries = (cap * 2.2f).toInt()
+        val fillBase = if (night) .12f else .16f
+        // Where the plain's lower exposure eases in: from just above the horizon, over the dune's foot
+        val easeTop = lay.horizon - .01f * h; val easeSpan = .07f * h
+        val rimTop = .5f * dp; val rimDepth = 2.8f * dp
         for (t in 0 until tries) {
             if (k >= budget) break
             val x = rng.next() * w; val y = rng.next() * h
             val i = (x / cell).toInt().coerceAtMost(cw - 1); val j = (y / cell).toInt().coerceAtMost(ch - 1)
-            val raw = light[j * cw + i]
+            val q = j * cw + i
+            val raw = light[q]
             val sk = skyline[i]
             var dens: Float; var c: Int
             if (raw < 0f) {
-                dens = (if (night) .006f else .004f) + (if (night) .03f else .05f) * exp(-(sk - y) / (80f * dp))
-                c = if (night && rng.next() < .35f) 0 else 2
+                // The sky: clean by day; at night a few stars, more of them higher up
+                dens = if (night) .0035f + .006f * (1f - y / max(sk, 1f)).coerceIn(0f, 1f) else .0012f
+                c = if (night && rng.next() < .45f) 0 else 2
             } else {
                 val b = min(1f, raw / top)
-                dens = .02f + .98f * Math.pow(b.toDouble(), 1.1).toFloat()
-                c = if (b > .3f) 0 else 2
-                // The backlit edge catches a rim of light
-                if (b < .12f && y - sk < 3.2f * dp) { dens = .97f; c = 1 }
+                val key = b * sqrt(b)
+                // The shade is sand too, lit by the open sky
+                val fill = fillBase * (.5f + .5f * open[q])
+                val onDune = fill + .86f * key
+                var e = ((y - easeTop) / easeSpan).coerceIn(0f, 1f); e = e * e * (3f - 2f * e)
+                dens = onDune * (1f - e) + (fill * .8f + .86f * key * .45f) * e
+                c = if (key * (1f - .55f * e) > .2f) 0 else 2
+                // The crest: one clean edge, the accent where backlit, bright where the light catches it
+                if (great[q] && y - sk >= -rimTop && y - sk < rimDepth) {
+                    if (b < .25f) { dens = .95f; c = 1 } else { dens = max(dens, .9f); c = 0 }
+                }
             }
             if (rng.next() >= dens) continue
             hx[k] = x; hy[k] = y; col[k] = c.toByte(); hash[k] = rng.next()

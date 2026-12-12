@@ -25,6 +25,7 @@ import com.cerniera.kit.primary
 import com.cerniera.kit.px
 import com.cerniera.kit.rounded
 import com.cerniera.kit.text
+import kotlin.math.abs
 
 /**
  * Solco's one screen, on the Kit. The wallpaper live with its one main action, choices as painted
@@ -127,7 +128,7 @@ class SettingsActivity : Activity() {
         weekLine = text("", 13f, Kit.MUTED).apply { setPadding(px(4), px(10), 0, 0) }
         strip.addView(weekLine)
         // Alba (11 Dec 2026): plays the dawn arrival on the wallpaper above, for the day shown
-        strip.addView(primary("Show me the dawn", filled = false) { preview.rise() },
+        strip.addView(primary("Show me the dawn", filled = false) { showOnPreview { preview.rise() } },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12) })
         weekStrip = strip
         screen.add(strip, px(14))
@@ -263,30 +264,83 @@ class SettingsActivity : Activity() {
 
     private val version by lazy { runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?" }
 
-    /** Plays a fast fold on the live wallpaper, scrolling it into view first when the page has moved past it. */
-    private fun showFlick() {
+    /**
+     * Every Show me plays on the live wallpaper at the top of the page (12 Dec 2026). On the cover, and
+     * in any one-column window, the button that asks is often a screen or more below it, so the dawn,
+     * the fast fold or the sleeves played where nobody could see them, or with only the foot of the
+     * picture in view. Now the page glides up until the whole wallpaper is on the glass, the moment
+     * plays once it has arrived, and when the grain comes to rest (or [hold] ms have passed) the page
+     * glides back to the button, unless you have scrolled in the meantime, which leaves it where you
+     * put it. Where the wallpaper has its own pane (the main screen, the cover turned) it is always in
+     * view, and the moment simply plays.
+     */
+    private fun showOnPreview(hold: Long? = null, play: () -> Unit) {
         var v: View = preview
         var top = 0
         while (v.parent is View && v.parent !is android.widget.ScrollView) { top += v.top; v = v.parent as View }
-        (v.parent as? android.widget.ScrollView)?.let { sv -> if (sv.scrollY > top) { sv.smoothScrollTo(0, (top - px(24)).coerceAtLeast(0)); preview.postDelayed({ preview.flick() }, 380); return } }
-        preview.flick()
+        val sv = v.parent as? android.widget.ScrollView
+        if (sv == null || sv.height <= 0) { play(); return }
+        // The part of the page on the glass, clear of the status bar and the gesture bar
+        val bars = sv.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.systemBars())
+        val seenTop = sv.scrollY + (bars?.top ?: 0) + px(12)
+        val seenBottom = sv.scrollY + sv.height - (bars?.bottom ?: 0) - px(12)
+        val bottom = top + preview.height
+        if (top >= seenTop && bottom <= seenBottom) { play(); return }
+        // The whole picture, its top a little below the status bar; never past either end of the page
+        val room = sv.height - (bars?.top ?: 0) - (bars?.bottom ?: 0)
+        val to = (if (preview.height + px(24) <= room) top - (bars?.top ?: 0) - (room - preview.height) / 3
+                  else top - (bars?.top ?: 0) - px(12))
+            .coerceIn(0, ((sv.getChildAt(0)?.height ?: 0) - sv.height).coerceAtLeast(0))
+        val from = sv.scrollY
+        glide(sv, from, to) {
+            play()
+            fun back() {
+                // Only if the page is still where the glide left it: a scroll of your own wins
+                if (abs(sv.scrollY - to) <= px(2)) glide(sv, sv.scrollY, from) {}
+            }
+            if (hold != null) preview.postDelayed({ back() }, hold)
+            else preview.whenStill = { preview.postDelayed({ back() }, 650L) }
+        }
     }
+
+    /** The page's own glide: eased out, longer for a longer way, and stopped by a touch. */
+    private fun glide(sv: android.widget.ScrollView, from: Int, to: Int, then: () -> Unit) {
+        if (from == to) { then(); return }
+        val far = abs(to - from).toFloat() / sv.height.coerceAtLeast(1)
+        android.animation.ValueAnimator.ofInt(from, to).apply {
+            duration = (380 + 260 * far.coerceAtMost(1.6f)).toLong()
+            interpolator = android.view.animation.PathInterpolator(.2f, 0f, 0f, 1f)
+            addUpdateListener { sv.scrollTo(0, it.animatedValue as Int) }
+            val stop = View.OnTouchListener { _, _ -> cancel(); false }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                private var cancelled = false
+                override fun onAnimationStart(a: android.animation.Animator) { sv.setOnTouchListener(stop) }
+                override fun onAnimationCancel(a: android.animation.Animator) { cancelled = true }
+                override fun onAnimationEnd(a: android.animation.Animator) {
+                    sv.setOnTouchListener(null)
+                    if (!cancelled) sv.postDelayed({ then() }, 90L)
+                }
+            })
+            start()
+        }
+    }
+
+    /** Plays a fast fold on the live wallpaper, bringing it into view first (see [showOnPreview]). */
+    private fun showFlick() = showOnPreview { preview.flick() }
 
     /** Five made-up sleeves on the preview, 2.4 s each, then back to what is really playing. */
     private fun showSleeves() {
         val step = 2400L
-        Copertina.SAMPLES.forEachIndexed { i, pal ->
-            preview.postDelayed({
-                Copertina.sample = pal
-                Copertina.until = System.currentTimeMillis() + step + 200L
-                preview.rebuild()
-            }, i * step)
+        showOnPreview(hold = Copertina.SAMPLES.size * step + 600L) {
+            Copertina.SAMPLES.forEachIndexed { i, pal ->
+                preview.postDelayed({
+                    Copertina.sample = pal
+                    Copertina.until = System.currentTimeMillis() + step + 200L
+                    preview.rebuild()
+                }, i * step)
+            }
+            preview.postDelayed({ Copertina.sample = null; preview.rebuild() }, Copertina.SAMPLES.size * step + 250L)
         }
-        preview.postDelayed({ Copertina.sample = null; preview.rebuild() }, Copertina.SAMPLES.size * step + 250L)
-        var v: View = preview
-        var top = 0
-        while (v.parent is View && v.parent !is android.widget.ScrollView) { top += v.top; v = v.parent as View }
-        (v.parent as? android.widget.ScrollView)?.let { sv -> if (sv.scrollY > top) sv.smoothScrollTo(0, (top - px(24)).coerceAtLeast(0)) }
     }
 
     private fun pickStyle(s: Style) {

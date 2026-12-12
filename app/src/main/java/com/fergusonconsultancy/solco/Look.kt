@@ -41,7 +41,7 @@ enum class Style(val title: String, val note: String) {
     // Sentiero on 24 Nov; Deserto came on 25 Nov and Orma on 27 Nov; Duna and Polvere were retired on 28 Nov,
     // and Deserto's lock-screen clock with them; the Solco style became Orbita. Pioggia was retired on 3 Dec
     // and Delta on 5 Dec, leaving seven styles for the seven finishes.
-    DESERTO("Deserto", "One great dune across the crease, lit from the side the sun or moon is on and at its real height: a low light throws the shade long, a high one draws it in under the crest. When the real wind outside blows hard enough to move sand, a plume streams off the crest the way it blows. At night the sky holds a few stars."),
+    DESERTO("Deserto", "One dune, lit by the real sun or moon from the side it is on. Low light leaves most of the dune in shade; high light catches the whole face. When the wind outside is strong enough to lift sand, it blows off the crest the way the wind is going. Stars come out at night."),
     MAREA("Marea", "The grain fills to your battery's level, foam at the surface and sediment at the floor. On charge the surface breathes; otherwise it is still."),
     ORBITA("Orbita", "Rings centred on the hinge. Folding stirs the grain along the swing; a fast fold leaves the bands emptier. Hold a finger on the glass and the nearby rings bow towards it, then flow back when you let go."),
     ORMA("Orma", "Today's steps, pressed into the sand as a trail of footprints from the bottom of the glass. Brisk walking lengthens the stride, a run digs in the toes, and where you stood still the feet rest side by side. The prints soften as much as today's real wind has blown over them; the last hour's wear the accent. At midnight the sand is smooth again."),

@@ -53,6 +53,12 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
 
     init { roundClip(22f) }
 
+    /**
+     * Called once, the next time the grain comes to rest after a Show me (12 Dec 2026), so Settings can
+     * take the page back to where it was.
+     */
+    var whenStill: (() -> Unit)? = null
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val avail = MeasureSpec.getSize(widthMeasureSpec)
         val hh = min(maxH.toFloat(), avail * aspect)
@@ -120,6 +126,7 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         val moving = s.step(SystemClock.uptimeMillis())
         painter.draw(canvas, s, finish, b, disc, dpos[0], dpos[1], max(1f, s.dp * 1.05f), sparks, spark, tint = true)
         if (moving) postInvalidateOnAnimation()
+        else whenStill?.let { f -> whenStill = null; post { f() } }
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
