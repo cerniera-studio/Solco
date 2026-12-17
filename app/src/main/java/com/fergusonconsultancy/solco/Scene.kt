@@ -115,6 +115,21 @@ class Scene(
     var prints = 0
         private set
 
+    /**
+     * Indole (17 Dec 2026): each style's own fold. Orbita keeps the swirl round the hinge (it is the style
+     * that has rings to swirl) and Marea keeps it too, as Mechack chose not to change Marea. The other five
+     * fold by their own force; see [stir]. What a grain needs to know for its style's fold, laid with the
+     * grain (so declared before [n]): [gp] its place in the gesture's order (0 to 1, or -1 to stay still),
+     * and [ga], [gb], [gc] that style's vectors, in the upright glass, turned with [rv] when it moves.
+     */
+    private val indole = style != Style.ORBITA && style != Style.MAREA
+    private val gp = FloatArray(if (indole) cap else 0)
+    private val ga = FloatArray(if (indole) cap else 0)
+    private val gb = FloatArray(if (indole) cap else 0)
+    private val gc = FloatArray(if (indole) cap else 0)
+    /** Tronco: the bark's radius, so the growth wave knows how far out the newest ring lies. */
+    private var troncoOuter = 1f
+
     val n: Int = when (style) {
         Style.ORBITA -> genOrbita()
         Style.TRONCO -> genTronco()
@@ -218,6 +233,7 @@ class Scene(
         for (i in days.indices) edges[i + 1] = edges[i] + days[i] * sc
         val outer = edges[days.size]
         val rr0 = outer * 1.06f
+        troncoOuter = outer
         val rng = Rng(61)
         var k = 0; var guard = 0
         while (k < cap && guard < cap * 40) {
@@ -475,6 +491,8 @@ class Scene(
             val x = gcx + cos(a) * rr; val y = gcy + sin(a) * rr
             if (x < 0f || y < 0f || x >= gw || y >= gh) continue
             hx[k] = x; hy[k] = y; col[k] = c.toByte(); hash[k] = rng.next()
+            // Indole: where this grain sits in the year, so the fan can open in the year's order
+            gp[k] = (d + fr) / nd; ga[k] = span
             k++
         }
         return k
@@ -597,7 +615,11 @@ class Scene(
         val hol = FloatArray(cw * ch); val fresh = FloatArray(cw * ch); val push = FloatArray(cw * ch)
         val big = 2f
         var seg = 0
-        for (p in ps) {
+        // Indole: which print each cell belongs to (its index + 1), over a footprint a quarter larger so
+        // the rim goes with its hollow, and where each print's middle lies, for the footfalls' replay
+        val owner = IntArray(cw * ch); val ownH = FloatArray(cw * ch)
+        val pcx = FloatArray(ps.size); val pcy = FloatArray(ps.size)
+        for ((pi, p) in ps.withIndex()) {
             while (seg < m - 2 && len[seg + 1] < p[0]) seg++
             val x = lx[seg]; val y = ly[seg]
             val a = kotlin.math.atan2(ly[seg + 1] - y, lx[seg + 1] - x)
@@ -607,6 +629,7 @@ class Scene(
             val ca = cos(a); val sa = sin(a)
             // The foot sits to its own side of the line, turned out a little, as feet are
             val fx = x - sa * 6.5f * dp * foot; val fy = y + ca * 6.5f * dp * foot
+            pcx[pi] = fx + ca * 1.5f * dp * big; pcy[pi] = fy + sa * 1.5f * dp * big
             val turn = .09f * foot; val ct = cos(turn); val st = sin(turn)
             val reachR = 9f * big * dp
             val i0 = ((fx - reachR) / cell).toInt().coerceAtLeast(0); val i1 = ((fx + reachR) / cell).toInt().coerceAtMost(cw - 1)
@@ -615,11 +638,13 @@ class Scene(
                 val dx = (i + .5f) * cell - fx; val dy = (j + .5f) * cell - fy
                 val u0 = (dx * ca + dy * sa) / (dp * big); val v0 = (-dx * sa + dy * ca) / (dp * big)
                 val u = u0 * ct + v0 * st; val v = -u0 * st + v0 * ct
+                val q = j * cw + i
+                val wide = footAt(u * .8f, v * .8f, foot)
+                if (wide > ownH[q]) { ownH[q] = wide; owner[q] = pi + 1 }
                 var hh = footAt(u, v, foot) * depth
                 // A run lands on the forefoot: the heel barely down, sand thrown up behind the ball
                 if (run) hh *= ((u + 6f) / 5f).coerceIn(.25f, 1f)
                 if (hh <= 0f) continue
-                val q = j * cw + i
                 if (hh > hol[q]) hol[q] = hh
                 if (recent && hh > fresh[q]) fresh[q] = hh
                 val pu = (u + .6f) / 1.6f; val pv = v / 3.6f
@@ -654,6 +679,15 @@ class Scene(
             if (rng.next() > dens) continue
             val c = if (rimF > .2f && lit > -.2f) 1 else if (rim > .2f || lit > .3f || ripple > .75f) 0 else 2
             hx[k] = x; hy[k] = y; col[k] = c.toByte(); hash[k] = rng.next()
+            // Indole: a grain in a print is pressed out from the print's middle when its step is replayed;
+            // with no steps yet, the untouched ripples lift a breath, the way the walk will come, from the bottom up
+            val own = owner[q] - 1
+            if (own >= 0) {
+                gp[k] = if (ps.size > 1) own / (ps.size - 1f) else 0f
+                ga[k] = (x - pcx[own]) * .32f; gb[k] = (y - pcy[own]) * .32f
+            } else if (ps.isEmpty()) {
+                gp[k] = 1f - y / gh; ga[k] = 0f; gb[k] = -1.6f * dp * ripple
+            } else gp[k] = -1f
             k++
         }
         return k
@@ -736,6 +770,12 @@ class Scene(
             if (rng.next() > dens) continue
             val c = if (rim > .25f && broadF[q] > broad[q] * .5f) 1 else if (rim > .25f || line > .6f) 0 else 2
             hx[k] = x; hy[k] = y; col[k] = c.toByte(); hash[k] = rng.next()
+            // Indole: the rake passes out from the hinge, combing each grain towards its line's middle and
+            // heaving it a little ahead of the tines; it lifts round the day's hollows, so the paths stay
+            val keep = (1f - ho) * (1f - ho) * (1f - rim)
+            gp[k] = if (cover) x / gw else abs(x - gcx) / (gw / 2f)
+            ga[k] = 0f; gb[k] = (.5f - ph) * rake * .62f * keep
+            gc[k] = (if (cover || x >= gcx) 1f else -1f) * keep
             k++
         }
         return k
@@ -817,10 +857,6 @@ class Scene(
     }
 
     // ---- Forces ----
-    /**
-     * The fold: a tangential push along the swing, outer grain first and furthest. [dir] is 1 for
-     * opening, -1 for closing. A fast fold with Concentrato on empties the bands for a moment.
-     */
     /** Concentrato's fill-back: the share of the emptiness left after each frame at rest. */
     private var decay = .95f
 
@@ -850,7 +886,7 @@ class Scene(
 
     fun rise(now: Long) {
         if (n == 0) return
-        rising = true; riseT0 = now; risen = 0f; empty = 0f
+        rising = true; riseT0 = now; risen = 0f; empty = 0f; folding = false
         kick.fill(0f); vx.fill(0f); vy.fill(0f)
         settle(now)
     }
@@ -886,8 +922,16 @@ class Scene(
         if (done) { rising = false; risen = 1f; ox.fill(0f, 0, n); oy.fill(0f, 0, n) }
     }
 
+    /**
+     * The fold. [dir] is 1 for opening, -1 for closing. A fast fold with Concentrato on empties the grain
+     * for a moment. Orbita and Marea: a tangential push along the swing, outer grain first and furthest.
+     * The other five play their own fold (Indole, below).
+     */
     fun stir(dir: Int, fast: Boolean, concentrato: Boolean, now: Long, depth: Float = .75f, linger: Float = .95f) {
         if (rising) return
+        empty = if (fast && concentrato) depth else 0f
+        decay = linger
+        if (indole && n > 0) { foldStart(dir, fast, now); return }
         val k0 = (if (fast) 7.5f else 4.2f) * dp * dir
         val spread = if (fast) 260f else 520f
         for (i in 0 until n) {
@@ -895,8 +939,187 @@ class Scene(
             kick[i] = k0 * (.35f + .65f * t) * (.85f + .3f * hash[i])
             kickAt[i] = now + ((1f - t) * spread).toLong()
         }
-        empty = if (fast && concentrato) depth else 0f
-        decay = linger
+    }
+
+    // ---- Indole: each style's own fold (17 Dec 2026) ----
+    /**
+     * Five styles fold by their own force rather than Orbita's swirl. Each is a short gesture, played out
+     * grain by grain from where it lies, that comes to rest exactly as built; opening and closing run
+     * opposite ways, and a fast fold is quicker and bolder. Nothing runs after it.
+     * - **Stagione:** the fan opens. The year starts gathered on one ray, as a closed fan's ribs lie on
+     *   the first, and the days are drawn out in order behind the leading ray: January to December on
+     *   opening, December back to January on closing.
+     * - **Deserto:** the swing leaves a lip of sand on the crest by the summit, and it breaks and runs down
+     *   the face as a tongue: the middle first, the deepest grain furthest, landing with a soft give.
+     * - **Tronco:** a growth wave. Each ring swells in turn from the core out to the bark on opening, the
+     *   newest ring (still growing) swelling most; on closing the rings draw in from the bark to the core.
+     * - **Orma:** the walk is replayed. Each print is pressed again in the order it was walked, its sand
+     *   pushed out to the rim and settling back; closing walks it back from now to the morning. Before
+     *   the day's first steps, a breath runs up the untouched ripples the way the walk will come.
+     * - **Sentiero:** a rake passes. From the hinge out on opening (from the far edge in on closing), the
+     *   tines comb the gravel tight onto its lines and heave it a little ahead, lifting round the day's
+     *   hollows and paths, and the gravel eases back to its raked rest behind them.
+     */
+    var folding = false
+        private set
+    private var foldT0 = 0L
+    private var foldDir = 1
+    private var foldFast = false
+    private var foldEnd = 0f
+
+    /** A vector in the upright glass, turned to this surface (the hinge styles are laid out upright). */
+    private fun rvx(x: Float, y: Float) = when { !turned -> x; quarter == 1 -> y; else -> -y }
+    private fun rvy(x: Float, y: Float) = when { !turned -> y; quarter == 1 -> -x; else -> x }
+
+    private fun foldStart(dir: Int, fast: Boolean, now: Long) {
+        folding = true; foldT0 = now; foldDir = if (dir < 0) -1 else 1; foldFast = fast
+        kick.fill(0f, 0, n); vx.fill(0f, 0, n); vy.fill(0f, 0, n); ox.fill(0f, 0, n); oy.fill(0f, 0, n); pressed = false
+        foldEnd = when (style) {
+            Style.STAGIONE -> (if (fast) FAN_FAST else FAN) + 140f
+            Style.DESERTO -> desertoSlip(fast)
+            Style.TRONCO -> (if (fast) GROW_FAST else GROW) + (if (fast) RING_FAST else RING) * 1.6f + 80f
+            Style.ORMA -> (if (fast) WALK_FAST else WALK) + STEP * 1.25f + 60f
+            Style.SENTIERO -> (if (fast) RAKE_FAST else RAKE) + TINES + 80f
+            else -> 0f
+        }
+        fold(now)
+    }
+
+    /**
+     * Deserto's slip, worked out at the fold from the skyline: the summit, the tongue's span along the
+     * crest (to the side the swing went: right on opening, left on closing) and each grain's part in it.
+     * [gp] holds when the grain lets go (ms), [gc] how long it runs, [ga] how far it starts above home.
+     * Returns how long the slip lasts.
+     */
+    private fun desertoSlip(fast: Boolean): Float {
+        val s = deserSky
+        if (s.isEmpty()) { gp.fill(-1f, 0, n); return 0f }
+        var top = h.toFloat(); var at = w * .5f
+        val a = (s.size * .1f).toInt(); val b = (s.size * .9f).toInt()
+        for (i in a until b) if (s[i] < top) { top = s[i]; at = (i + .5f) * deserCell }
+        val xc = at + foldDir * w * .05f
+        val half = w * (if (fast) .2f else .14f)
+        val run = (if (fast) 150f else 100f) * dp
+        val lip = .1f
+        var last = 0f
+        for (i in 0 until n) {
+            gp[i] = -1f
+            val x = hx[i]; val y = hy[i]
+            val across = abs(x - xc) / half
+            if (across >= 1f) continue
+            val sk = skyAtX(x)
+            val down = y - sk
+            if (down < -.5f * dp) continue // the sky, the stars and the plume stay put
+            val body = cos(across * 1.5708f).let { it * it }
+            // A ragged toe: the tongue runs further where the sand is deeper
+            val ragged = .85f + .15f * sin(x / (17f * dp) + 1.1f) + .1f * sin(x / (5.3f * dp))
+            val reach = run * (.45f + .55f * body) * ragged
+            if (down > reach) continue
+            val f = (down / reach).coerceIn(0f, 1f)
+            ga[i] = -down.coerceAtLeast(0f) * (1f - lip) // bunched on the lip at the start
+            gb[i] = (hash[i] - .5f) * 2.4f * dp * f // a little spread as it runs
+            gp[i] = SLIP_HOLD + (1f - body) * 140f + hash[i] * 70f
+            gc[i] = (if (fast) 360f else 500f) + f * (if (fast) 300f else 420f)
+            last = max(last, gp[i] + gc[i])
+        }
+        return last + 40f
+    }
+
+    /** One frame of the style's fold: each grain's offset from home. Ends with every grain at home. */
+    private fun fold(now: Long) {
+        val el = (now - foldT0).toFloat()
+        if (el >= foldEnd) {
+            folding = false; ox.fill(0f, 0, n); oy.fill(0f, 0, n); return
+        }
+        val open = foldDir > 0
+        when (style) {
+            Style.STAGIONE -> {
+                // The leading ray's share of the year, easing out as a fan does when it is flicked open
+                val tt = ((el - 40f) / (if (foldFast) FAN_FAST else FAN)).coerceIn(0f, 1f)
+                val e = 1f - (1f - tt).let { it * it * it }
+                val soft = .035f
+                for (i in 0 until n) {
+                    val yr = gp[i]
+                    // Every day after the leading ray lies gathered on it; the ribs nearest it lag a hair
+                    val f = e * (1f + 2.2f * soft) - hash[i] * .01f
+                    val pos = if (open) yr else 1f - yr
+                    val hh = (.5f + .5f * (f - pos) / soft).coerceIn(0f, 1f)
+                    val lies = (f + (pos - f) * hh - soft * hh * (1f - hh)).coerceAtLeast(0f)
+                    val target = if (open) lies else 1f - lies
+                    val turn = (target - yr) * ga[i]
+                    if (turn == 0f) { ox[i] = 0f; oy[i] = 0f; continue }
+                    val c = cos(turn); val sn = sin(turn)
+                    val dx = hx[i] - cx; val dy = hy[i] - cy
+                    ox[i] = dx * c - dy * sn - dx; oy[i] = dx * sn + dy * c - dy
+                }
+            }
+            Style.DESERTO -> {
+                for (i in 0 until n) {
+                    val at = gp[i]
+                    if (at < 0f) continue
+                    val t = ((el - at) / gc[i]).coerceIn(0f, 1f)
+                    // Sand gathers speed down the face, then lands with a small give: grain is soft
+                    val g = t * sqrt(t)
+                    val u = g - 1f
+                    val e = 1f + (SLIP_GIVE + 1f) * u * u * u + SLIP_GIVE * u * u
+                    oy[i] = ga[i] * (1f - e)
+                    ox[i] = gb[i] * e * (1f - e) * 4f
+                }
+            }
+            Style.TRONCO -> {
+                val across = if (foldFast) GROW_FAST else GROW
+                val ring = if (foldFast) RING_FAST else RING
+                val amp = (if (foldFast) 5.5f else 3.6f) * dp * (if (open) 1f else -1f)
+                val outer = troncoOuter * 1.04f
+                for (i in 0 until n) {
+                    val dx = hx[i] - cx; val dy = hy[i] - cy
+                    val rr = hypot(dx, dy)
+                    val rho = (rr / outer).coerceIn(0f, 1.1f)
+                    val front = (if (open) rho else 1.1f - rho) / 1.1f * across
+                    val ph = (el - front - hash[i] * 40f) / ring
+                    if (ph <= 0f || ph >= 1.6f) { ox[i] = 0f; oy[i] = 0f; continue }
+                    val g = if (ph < 1f) sin(PI.toFloat() * ph) else -.18f * sin(PI.toFloat() * (ph - 1f) / .6f)
+                    // The newest ring, still growing, swells most
+                    val bark = ((rho - .84f) / .16f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+                    val a = amp * (.55f + .45f * rho) * (1f + 1.3f * bark) * g
+                    val k = if (rr < 1f) 0f else a / rr
+                    ox[i] = dx * k; oy[i] = dy * k
+                }
+            }
+            Style.ORMA -> {
+                val walk = if (foldFast) WALK_FAST else WALK
+                for (i in 0 until n) {
+                    val o = gp[i]
+                    if (o < 0f) continue
+                    val at = (if (open) o else 1f - o) * walk
+                    val t = (el - at - hash[i] * 25f) / STEP
+                    val p = when {
+                        t <= 0f || t >= 1.25f -> 0f
+                        // The foot comes down quickly and comes away slowly; the sand gives back a little
+                        t < .22f -> (t / .22f).let { it * it * (3f - 2f * it) }
+                        t < 1f -> 1f - ((t - .22f) / .78f).let { it * it * (3f - 2f * it) }
+                        else -> -.12f * sin(PI.toFloat() * (t - 1f) / .25f)
+                    }
+                    val push = p * (if (foldFast) 1.25f else 1f)
+                    ox[i] = rvx(ga[i], gb[i]) * push; oy[i] = rvy(ga[i], gb[i]) * push
+                }
+            }
+            Style.SENTIERO -> {
+                val across = if (foldFast) RAKE_FAST else RAKE
+                val heave = (if (foldFast) 2.6f else 1.8f) * dp
+                for (i in 0 until n) {
+                    val front = (if (open) gp[i] else 1f - gp[i]) * across
+                    val t = (el - front - hash[i] * 30f) / TINES
+                    if (t <= 0f || t >= 1f) { ox[i] = 0f; oy[i] = 0f; continue }
+                    // Combed tight as the tines pass, then easing back to the raked rest
+                    val comb = if (t < .3f) (t / .3f).let { it * it * (3f - 2f * it) } else 1f - ((t - .3f) / .7f).let { it * it * (3f - 2f * it) }
+                    val push = sin(PI.toFloat() * t) * heave * gc[i] * (if (open) 1f else -1f)
+                    val gx = ga[i] * comb + push; val gy = gb[i] * comb
+                    ox[i] = rvx(gx, gy); oy[i] = rvy(gx, gy)
+                }
+            }
+            else -> folding = false
+        }
     }
 
     /**
@@ -916,7 +1139,7 @@ class Scene(
 
     /** A finger: grain yields under it and is dragged a little with it; neighbours follow. */
     fun touch(x: Float, y: Float, down: Boolean) {
-        if (rising) { pressed = false; return }
+        if (rising || folding) { pressed = false; return }
         if (orbita) {
             if (!down) { bowHeld = false; pressed = false; return }
             if (!bowHeld && bow < .02f) { bowX = x; bowY = y }
@@ -948,6 +1171,7 @@ class Scene(
         val dt = if (last == 0L) 1f else min(2.5f, (now - last) / 16.67f).coerceAtLeast(.1f)
         last = now
         if (rising) { settle(now); if (!rising) last = 0L; return true }
+        if (folding) { fold(now); if (!folding) last = 0L; return true }
         val k = .010f * dt
         val damp = .915f.pow(dt)
         var energy = 0f
@@ -1034,6 +1258,26 @@ class Scene(
         const val RISE_GROUND = 1800f
         /** How far a grain gives past home before settling (a back ease's overshoot, kept small). */
         const val RISE_GIVE = .4f
+
+        /** Indole's timings, in ms. Stagione: the fan from first ray to last. */
+        const val FAN = 1150f
+        const val FAN_FAST = 720f
+        /** Deserto: how long the lip holds before it breaks, and the landing's give. */
+        const val SLIP_HOLD = 70f
+        const val SLIP_GIVE = .22f
+        /** Tronco: the wave from core to bark, and how long each ring takes to swell and settle. */
+        const val GROW = 950f
+        const val GROW_FAST = 620f
+        const val RING = 420f
+        const val RING_FAST = 320f
+        /** Orma: the day's walk, first print to last, and one footfall. */
+        const val WALK = 1500f
+        const val WALK_FAST = 950f
+        const val STEP = 360f
+        /** Sentiero: the rake across the glass, and the tines passing a grain. */
+        const val RAKE = 950f
+        const val RAKE_FAST = 600f
+        const val TINES = 380f
     }
 
     /** Interleaved x, y for every grain. */
