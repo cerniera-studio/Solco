@@ -396,7 +396,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         for (p in sparks) { val hw = p[2] / 2f; drawQuad(tex[3], p[0] - hw, p[1] - hw, p[0] + hw, p[1] + hw, up) }
 
         // A still for the family's glass (27 Nov 2026): after a build, then now and then; never while locked
-        if (!locked && !preview && !dirtyBuild && !building && !s.rising) {
+        if (!locked && !preview && !dirtyBuild && !building && !s.rising && !s.folding) {
             runCatching { Still.maybe(ctx, w, h, s.cover, fresh = stillDue) }.onFailure { Log.w(TAG, "still", it) }
             stillDue = false
         }
