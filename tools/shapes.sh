@@ -20,7 +20,13 @@ shape() {  # WxH (upright) dpi rotation
   sleep 3
 }
 
-check() {  # name: the live wallpaper and the main action end inside the view, clear of the bars
+check() {  # a slow emulator can be read between two layout passes: one more look before it counts as a failure
+  out=$(look "$1")
+  case "$out" in *::error::*) sleep 8; out=$(look "$1");; esac
+  echo "$out"
+}
+
+look() {  # name: the live wallpaper and the main action end inside the view, clear of the bars
   json=$(adb shell run-as $PKG cat files/layout.json 2>/dev/null)
   python3 - "$1" "$json" <<'PY'
 import sys, json

@@ -55,6 +55,7 @@ class SettingsActivity : Activity() {
 
     /** One column or two panes, as built. */
     private var builtWide: Boolean? = null
+    private var builtShort = false
 
     /**
      * Resizing a pop-up or split-screen window doesn't rebuild the activity, so it would keep the
@@ -64,7 +65,7 @@ class SettingsActivity : Activity() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         val was = builtWide ?: return
-        if (Stage.wideFor(newConfig) != was) recreate()
+        if (Stage.wideFor(newConfig) != was || Stage.shortFor(newConfig) != builtShort) recreate()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -84,6 +85,7 @@ class SettingsActivity : Activity() {
         })
         val stage = Stage(this, screen)
         builtWide = stage.wide
+        builtShort = Stage.shortFor(resources.configuration)
 
         // The wallpaper, live, in this screen's own shape (turned, if the screen is)
         val bounds = windowManager.currentWindowMetrics.bounds
@@ -95,9 +97,19 @@ class SettingsActivity : Activity() {
         // what puts the grain where it is. Held at the tallest style's height, so choosing another
         // never makes the wallpaper or its action jump.
         styleName = text(Prefs.shownStyle(this).title, 15f, Kit.CHAMPAGNE, 500).apply { gravity = Gravity.CENTER_HORIZONTAL }
-        stage.add(styleName, px(16), fill = true)
         styleNote = StyleNote(this, Prefs.shownStyle(this).note)
-        stage.add(styleNote, px(4), fill = true)
+        if (builtShort) {
+            // The cover turned: beside the wallpaper, at the head of the other pane
+            styleName.gravity = Gravity.START
+            styleName.setPadding(px(4), 0, 0, 0)
+            styleNote.gravity = Gravity.START
+            styleNote.setPadding(px(4), 0, px(4), 0)
+            screen.add(styleName, px(4))
+            screen.add(styleNote, px(4))
+        } else {
+            stage.add(styleName, px(16), fill = true)
+            stage.add(styleNote, px(4), fill = true)
+        }
         // The one main action, under the wallpaper it sets, so it is in reach in every shape
         action = primary("Set as wallpaper") { setWallpaper() }
         stage.add(action, px(18), fill = true)
