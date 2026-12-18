@@ -37,7 +37,7 @@ A style and a finish for each day of the week. Turn it on in Settings and the we
 
 ## Finishes
 
-In alphabetical order, as Settings shows them: Bronzo (warm black, bronze, copper and pale-gold grain), Carbonio (black, ivory and rosso grain), Grafite (graphite, silver and smoke grain), Notte (midnight navy, ivory, champagne and slate grain), Tabacco (tobacco brown, cream, ochre and umber grain), Verderame (deep petrol, verdigris grain with copper: the patina to Bronzo's metal) and Visconti (green-black, champagne and ivory grain).
+In alphabetical order, as Settings shows them: Bronzo (warm black, bronze, copper and pale-gold grain), Carbonio (pure black, ivory and rosso grain), Grafite (pure black, silver and smoke grain), Notte (midnight navy, ivory, champagne and slate grain), Tabacco (tobacco brown, cream, ochre and umber grain), Verderame (deep petrol, verdigris grain with copper: the patina to Bronzo's metal) and Visconti (green-black, champagne and ivory grain).
 
 Seven styles and seven finishes, so a different pairing can be worn each day of the week. (Delta, whose channels were carved by each charge of the week, was retired on 5 Dec 2026: Marea already shows the charge.)
 

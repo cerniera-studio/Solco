@@ -227,6 +227,12 @@ class Stage(private val a: Activity, val screen: Screen) {
 
     companion object {
         fun wideFor(c: android.content.res.Configuration) = c.screenWidthDp > c.screenHeightDp || c.smallestScreenWidthDp >= 600
+        /**
+         * Two panes too short for the wallpaper, a description and the action together: the cover turned
+         * (411 dp). The description goes to the top of the other pane, so the action is never squeezed
+         * out of view (18 Dec 2026: Indole's longer notes had pushed it off the glass).
+         */
+        fun shortFor(c: android.content.res.Configuration) = wideFor(c) && c.screenHeightDp < 560
     }
 
     /** Holds the live view and what goes under it; in a wide shape it fits them to the pane's height. */

@@ -26,9 +26,11 @@ enum class Finish(
 ) {
     // In alphabetical order (28 Nov 2026), as Settings shows them. Avorio (too light) became Tabacco and
     // Rosso (its tone) became Notte on 11 Nov; Verderame made seven on 21 Nov, one for each day of the week
+    // 18 Dec 2026: Carbonio's and Grafite's grounds are pure black, so the screen's pixels are off and the glass
+    // meets the black bar round it. The specks on their sun and moon keep the old grounds' tones.
     BRONZO("Bronzo", 0x0D0B09, 0xC8894A, 0.09f, intArrayOf(0xD69C5E, 0xB4683A, 0xEAD4A8), 0.78f, 0xF2CC96, 0xB97C46, 0x0D0B09, false),
-    CARBONIO("Carbonio", 0x0B0B0C, 0xF6F1E6, 0.08f, intArrayOf(0xE2DED6, 0xB2382A, 0x76767A), 0.78f, 0xF0ECE4, 0xCEB28A, 0x0B0B0C, false),
-    GRAFITE("Grafite", 0x18191B, 0xC8CCD2, 0.08f, intArrayOf(0xD4D7DC, 0x8C9096, 0x55595F), 0.74f, 0xE8EAEC, 0xB4B8BE, 0x18191B, false),
+    CARBONIO("Carbonio", 0x000000, 0xF6F1E6, 0.08f, intArrayOf(0xE2DED6, 0xB2382A, 0x76767A), 0.78f, 0xF0ECE4, 0xCEB28A, 0x0B0B0C, false),
+    GRAFITE("Grafite", 0x000000, 0xC8CCD2, 0.08f, intArrayOf(0xD4D7DC, 0x8C9096, 0x55595F), 0.74f, 0xE8EAEC, 0xB4B8BE, 0x18191B, false),
     NOTTE("Notte", 0x0A0F1E, 0xD9BB86, 0.09f, intArrayOf(0xEEEBE4, 0xD9BB86, 0x5C6C8E), 0.74f, 0xEEF0F5, 0xD4D8E2, 0x0A0F1E, false),
     TABACCO("Tabacco", 0x1C140E, 0xE6D4B0, 0.09f, intArrayOf(0xE6D6B4, 0xC28C44, 0x7E5C3C), 0.76f, 0xF2E2C2, 0xCC9A58, 0x1C140E, false),
     VERDERAME("Verderame", 0x0A1F20, 0x9CC9B8, 0.09f, intArrayOf(0xA9CFC0, 0xC98A5A, 0x4F8676), 0.76f, 0xE4EFE9, 0xC99A6A, 0x0A1F20, false),
