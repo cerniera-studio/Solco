@@ -81,10 +81,11 @@ say "widgets: $MU $WE $AG $MO"
 
 COVER1="music|$MU|25|77|362|182;agenda|$AG|25|629|255|202"; COVER2="weather|$WE|148|115|238|240;month|$MO|25|619|246|216"
 MAIN1="music|$MU|37|62|315|187;agenda|$AG|450|553|247|191"; MAIN2="month|$MO|45|449|240|241;weather|$WE|420|100|270|233"
-pages() { # style shape page1 page2
+pages() { # style shape page1 page2; counts the widgets each page asks for
+  local n1 n2; n1=$(echo "$3" | tr ";" "\n" | grep -c "|"); n2=$(echo "$4" | tr ";" "\n" | grep -c "|")
   cmd --es cmd clear; nudge; sleep 3; shot "$1-$2-none"
-  mark; cmd --es cmd place --es spec "$3"; nudge; settled 2 "$1 $2, first page"; sleep 3; shot "$1-$2-page1"
-  mark; cmd --es cmd place --es spec "$4"; nudge; settled 2 "$1 $2, second page"; sleep 3; shot "$1-$2-page2"
+  mark; cmd --es cmd place --es spec "$3"; nudge; settled $n1 "$1 $2, first page"; sleep 3; shot "$1-$2-page1"
+  mark; cmd --es cmd place --es spec "$4"; nudge; settled $n2 "$1 $2, second page"; sleep 3; shot "$1-$2-page2"
   mark; cmd --es cmd clear; nudge; settled 0 "$1 $2, a page with none"; sleep 1; shot "$1-$2-cleared"
   # Nothing may move once at rest
   mark; nudge; sleep 5; adb logcat -d -s Solco:I | grep -q "settles round" && fail "$1 $2: stirred with nothing changed"
@@ -109,10 +110,12 @@ pages Tronco cover-turned "music|$MU|48|41|346|214;agenda|$AG|652|41|250|247" "w
 wear ORBITA VISCONTI; mark; cmd --es cmd place --es spec "weather|$WE|67|41|250|247"; nudge; sleep 5
 adb logcat -d -s Solco:I | grep -q "settles round" && fail "Orbita settled; only Tronco and Stagione should" || say "ok: Orbita is left as it was"
 # The setting, as it reads with Live mode on and off
-adb shell wm size 1080x2520; prefs TRONCO CARBONIO; sleep 3
+adb shell wm size 1080x2520; sleep 3; wear TRONCO CARBONIO
 adb shell am start -W -n $S/.SettingsActivity >/dev/null; sleep 6
 for i in $(seq 1 14); do adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -q "Settles round your widgets" && break; adb shell input swipe 8 1800 8 900 300; sleep 1; done
 adb shell cat /sdcard/ui.xml | grep -q "Settles round your widgets" || fail "no setting in Solco's settings"
+adb shell cat /sdcard/ui.xml | grep -qE "Waiting for Live mode|Needs the latest" && fail "the setting says Live mode is missing, and it is on"
+adb shell input swipe 8 1500 8 1000 400; sleep 1
 shot settings
 adb logcat -b crash -d > posa-crash.txt; grep -qE "$S|$FW" posa-crash.txt && { fail "a crash"; head -40 posa-crash.txt; }
 exit $BAD

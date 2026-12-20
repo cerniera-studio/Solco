@@ -26,6 +26,15 @@ In alphabetical order, as Settings shows them.
 
 A style and a finish for each day of the week. Turn it on in Settings and the week appears as seven small wallpapers; pick a day, then its style and finish. Each day's pairing arrives at dawn, the real sunrise where you are, so the night still wears yesterday's. Where the sun doesn't rise it changes at midnight. Every Monday at dawn the week turns: each day keeps its style and its finish moves on to the next, so no day wears last week's pairing, and over seven weeks each style wears all seven finishes. The first time it is turned on the week is laid out from today's choice, each day after taking the next style and the next finish, so the week wears every one once. Turned off, the wallpaper keeps today's pairing.
 
+## Round your widgets (Posa, 20 Dec 2026)
+
+In Tronco and Stagione the grain settles round Cerniera's widgets when a home screen page comes to rest, and flows home on a page without them. Both styles record something, so each yields only in the way that leaves its record true:
+
+- **Tronco, a knot in wood.** Rings nearer the hinge stay put; beyond the widget they all rise together. The stretch lies beneath the widget, so every ring past it keeps its width.
+- **Stagione, light parting.** Rays lean sideways round the widget and are back on their own days by their tips. Each keeps its length.
+
+The places come from Fold Widgets' Live mode (content://com.fergusonconsultancy.foldwidgets.look/places, family only), about a third of a second after the page stops. On the lock screen the grain lies at home. After it settles, Solco saves a still of that page for its glass, once for each laying of the grain. On by default, with a switch under the styles when either is chosen. Nothing is drawn once it has settled.
+
 ## In every style
 
 - **The disc** is the sun by day and the moon by night, riding a ring round the hinge: low at dawn and dusk, highest at noon. Cooler and brighter by day, warmer and dimmer at night.

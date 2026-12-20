@@ -10,6 +10,19 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [ ] Orma: the day's walk is pressed again, print by print <!-- giro: main -->
 - [ ] Sentiero: the rake passes outwards and goes round the day's paths <!-- giro: main -->
 
+## Posa: the grain round your widgets
+
+- [ ] Tronco: swipe to a page with Cerniera widgets, and the rings rise past each one and settle with no dark edge <!-- giro: cover -->
+- [ ] Stagione: the rays part round each widget and close by their tips <!-- giro: main -->
+- [ ] The wait after a swipe feels natural, not late
+- [ ] A widget stack turning every 8 seconds never stirs the grain
+- [ ] Opening and closing the app drawer doesn't set the grain moving in a way that distracts
+- [ ] Through a glass finish, the grain inside a widget meets the grain outside it
+- [ ] After unlocking, the grain settles once and stays still
+- [ ] Unfolding: the style's own fold plays first, then the grain settles round the main screen's widgets <!-- giro: main -->
+- [ ] Both screens turned: the grain settles round the widgets where they now sit <!-- giro: turned -->
+- [ ] After a day of use, Solco's share of the battery is no higher than you're happy with
+
 ## Alba and Turno
 
 - [ ] The first look after sunrise: the day's pairing rises softly out of the crease, once <!-- giro: night -->
