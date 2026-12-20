@@ -493,6 +493,8 @@ class Scene(
             hx[k] = x; hy[k] = y; col[k] = c.toByte(); hash[k] = rng.next()
             // Indole: where this grain sits in the year, so the fan can open in the year's order
             gp[k] = (d + fr) / nd; ga[k] = span
+            // Posa: how long this grain's ray is, so a lean can fade out by its tip
+            gb[k] = len[d]
             k++
         }
         return k
@@ -1163,6 +1165,38 @@ class Scene(
         pressed = true; lastX = x; lastY = y
     }
 
+    // ---- Posa: the grain at rest round the home screen's widgets (20 Dec 2026) ----
+    /** Whether this style settles round widgets: the two Mechack chose from the preview. */
+    val settles = style == Style.TRONCO || style == Style.STAGIONE
+    /** Where each grain's spring rests, off its home; null while every grain rests at home. */
+    private var restX: FloatArray? = null
+    private var restY: FloatArray? = null
+    /** The places it is resting round, and whether it is still on its way there. */
+    @Volatile var posed: List<PosaRules.Box> = emptyList()
+        private set
+    var posing = false
+        private set
+
+    /** Each grain's resting offset round [boxes]. Reads only what was laid, so any thread may ask. */
+    fun rests(boxes: List<PosaRules.Box>): Pair<FloatArray, FloatArray>? {
+        if (!settles || boxes.isEmpty() || n == 0) return null
+        val x = FloatArray(n); val y = FloatArray(n)
+        if (style == Style.TRONCO) PosaRules.knot(hx, hy, n, cx, cy, dp, boxes, x, y)
+        else PosaRules.part(hx, hy, n, cx, cy, dp, gb, boxes, x, y)
+        return x to y
+    }
+
+    /** Rest round [boxes] at the offsets [to] from now on. [atOnce]: be there already, with no movement. */
+    fun pose(boxes: List<PosaRules.Box>, to: Pair<FloatArray, FloatArray>?, atOnce: Boolean) {
+        posed = boxes; restX = to?.first; restY = to?.second
+        if (atOnce) {
+            posing = false
+            if (rising || folding) return
+            vx.fill(0f); vy.fill(0f)
+            if (to == null) { ox.fill(0f); oy.fill(0f) } else { to.first.copyInto(ox); to.second.copyInto(oy) }
+        } else posing = true
+    }
+
     /**
      * One frame of a soft spring home, with a touch of give, because grain is soft. Returns true
      * while anything still moves; when it returns false the caller stops drawing.
@@ -1175,6 +1209,7 @@ class Scene(
         val k = .010f * dt
         val damp = .915f.pow(dt)
         var energy = 0f
+        val px = restX; val py = restY
         // Orbita's bow: its strength and centre ease towards the finger, never jumping
         val bowing = orbita && (bowHeld || bow > .002f)
         var bowF = 0f; var bowR2 = 1f; var bowRf = 0f
@@ -1200,7 +1235,7 @@ class Scene(
                 }
                 energy = 1f
             }
-            var tx = 0f; var ty = 0f
+            var tx = if (px != null) px[i] else 0f; var ty = if (py != null) py[i] else 0f
             if (bowF > 0f) {
                 val dx = hx[i] - bowX; val dy = hy[i] - bowY
                 val d2 = dx * dx + dy * dy
@@ -1216,7 +1251,7 @@ class Scene(
             vx[i] = (vx[i] - (ox[i] - tx) * k) * damp
             vy[i] = (vy[i] - (oy[i] - ty) * k) * damp
             ox[i] += vx[i] * dt; oy[i] += vy[i] * dt
-            val e = abs(vx[i]) + abs(vy[i]) + (abs(ox[i]) + abs(oy[i])) * .01f
+            val e = abs(vx[i]) + abs(vy[i]) + (abs(ox[i] - tx) + abs(oy[i] - ty)) * .01f
             if (e > energy) energy = e
         }
         if (empty > 0f) {
@@ -1236,7 +1271,7 @@ class Scene(
             }
         }
         val moving = energy > .01f * dp || pressed || empty > 0f || breathing
-        if (!moving) last = 0L
+        if (!moving) { last = 0L; posing = false }
         return moving
     }
 

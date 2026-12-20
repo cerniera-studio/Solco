@@ -171,6 +171,15 @@ public class SolcoWallpaperService extends WallpaperService {
             }
         };
 
+        /** Posa: Fold Widgets says the page at rest has other widgets on it. Only ever a re-read of their places. */
+        private final BroadcastReceiver places = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, Intent i) {
+                GLView v = view;
+                if (v != null) v.queueEvent(() -> renderer.pose());
+            }
+        };
+
         private final BroadcastReceiver clock = new BroadcastReceiver() {
             @Override
             public void onReceive(Context c, Intent i) {
@@ -318,6 +327,8 @@ public class SolcoWallpaperService extends WallpaperService {
                 // Copertina (26 Nov 2026): Fold Widgets says the sleeve's colours changed; only ever a re-read
                 if (Build.VERSION.SDK_INT >= 33) c.registerReceiver(copertina, new IntentFilter(Copertina.CHANGED), Context.RECEIVER_EXPORTED);
                 else c.registerReceiver(copertina, new IntentFilter(Copertina.CHANGED));
+                if (Build.VERSION.SDK_INT >= 33) c.registerReceiver(places, new IntentFilter(Posa.CHANGED), Context.RECEIVER_EXPORTED);
+                else c.registerReceiver(places, new IntentFilter(Posa.CHANGED));
             } else {
                 try {
                     c.unregisterReceiver(clock);
@@ -329,6 +340,10 @@ public class SolcoWallpaperService extends WallpaperService {
                 }
                 try {
                     c.unregisterReceiver(dawn);
+                } catch (IllegalArgumentException ignored) {
+                }
+                try {
+                    c.unregisterReceiver(places);
                 } catch (IllegalArgumentException ignored) {
                 }
                 try {

@@ -56,4 +56,5 @@ android {
 dependencies {
     // Cerniera's Kit: colours, type, controls and crash reports, shared by the family
     implementation(project(":kit"))
+    testImplementation("junit:junit:4.13.2")
 }
