@@ -25,7 +25,7 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Alba and Turno
 
-- [ ] The first look after sunrise: the day's pairing rises softly out of the crease, once <!-- giro: night -->
+- [x] The first look after sunrise: the day's pairing rises softly out of the crease, once <!-- giro: night -->
 
 ## The sky
 
