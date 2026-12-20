@@ -11,6 +11,7 @@ q() { local a out=""; for a in "$@"; do out="$out '${a//\'/}'"; done; printf '%s
 adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
 for a in Solco.apk FoldWidgets.apk banco-debug.apk; do adb install -r -g $a >/dev/null 2>&1 && say "installed $a" || fail "could not install $a"; done
 adb shell appops set $FW MANAGE_EXTERNAL_STORAGE allow
+adb logcat -G 8M; adb logcat -c; (adb logcat -v time > posa-all.txt) &
 adb shell settings put secure enabled_accessibility_services $FW/$FW.LiveService
 adb shell settings put secure accessibility_enabled 1
 adb shell appwidget grantbind --package $B --user 0

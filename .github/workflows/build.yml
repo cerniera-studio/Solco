@@ -220,10 +220,13 @@ jobs:
             shot-posa-*.png
             posa.txt
             posa-crash.txt
+            posa-log.txt
 
       - name: Drop empty files before attaching
         if: always()
-        run: find . -maxdepth 1 -type f -name 'shot-posa-*.png' -size 0 -print -delete
+        run: |
+          grep -E 'FoldWidgets|Solco|Banco|AccessibilityMan|WallpaperMan|AndroidRuntime|ANR' posa-all.txt > posa-log.txt || true
+          find . -maxdepth 1 -type f -name 'shot-posa-*.png' -size 0 -print -delete
 
       - name: Attach to the release
         if: always()
@@ -234,3 +237,4 @@ jobs:
           files: |
             shot-posa-*.png
             posa.txt
+            posa-log.txt
