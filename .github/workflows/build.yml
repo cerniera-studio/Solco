@@ -173,7 +173,11 @@ jobs:
   posa-test:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [33, 35]
     steps:
       - uses: actions/checkout@v4
 
@@ -204,7 +208,7 @@ jobs:
       - name: Run on emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 33
+          api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
           ram-size: 4096M
@@ -215,7 +219,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: posa
+          name: posa-${{ matrix.api }}
           path: |
             shot-posa-*.png
             posa.txt
@@ -227,6 +231,7 @@ jobs:
         run: |
           grep -E 'FoldWidgets|Solco|Banco|AccessibilityMan|WallpaperMan|AndroidRuntime|ANR' posa-all.txt > posa-log.txt || true
           find . -maxdepth 1 -type f -name 'shot-posa-*.png' -size 0 -print -delete
+          mkdir -p out; for f in shot-posa-*.png posa.txt posa-log.txt; do [ -f "$f" ] && mv "$f" "out/a${{ matrix.api }}-$f"; done
 
       - name: Attach to the release
         if: always()
@@ -234,7 +239,4 @@ jobs:
         with:
           tag_name: build-${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          files: |
-            shot-posa-*.png
-            posa.txt
-            posa-log.txt
+          files: out/*
