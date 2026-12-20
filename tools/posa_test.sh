@@ -62,12 +62,14 @@ mark() { adb logcat -c; }
 settled() { # count what
   local l=""
   for i in $(seq 1 30); do
-    l=$(adb logcat -d -v time -s Solco:I FoldWidgets:I)
+    l=$(adb logcat -d -v time -s Solco:D FoldWidgets:D)
     if echo "$l" | grep -q "Posa: .* settles round $1 on" && echo "$l" | sed -n "/settles round $1 on/,\$p" | grep -q "Posa: at rest"; then
       say "ok: $2"; echo "$l" | grep -E "Places:|Posa:|still saved" | sed 's/^/    /' | tee -a posa.txt; return 0; fi
     sleep 0.5
   done
-  fail "$2: never settled round $1"; echo "$l" | tail -15 | tee -a posa.txt; return 1
+  fail "$2: never settled round $1"; echo "$l" | tail -25 | tee -a posa.txt
+  adb shell dumpsys wallpaper | grep -vE "^ *$" | head -60 >> posa.txt; adb shell dumpsys package queries 2>/dev/null | grep -A12 -E "foldwidgets" | head -40 >> posa.txt
+  exit 1
 }
 
 adb shell wm size 1080x2520; adb shell wm density 420; sleep 4

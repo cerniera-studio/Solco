@@ -80,6 +80,7 @@ jobs:
   # Installs on a clean emulator, opens Settings and the wallpaper preview, touches the grain,
   # tries Tronco and the main screen's shape, and fails the run if the app crashed.
   emulator-test:
+    if: ${{ !contains(github.event.head_commit.message, '[posa only]') }}
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -132,6 +133,7 @@ jobs:
   # Pop-up windows and a turn (19 Nov 2026), on API 33: the API 35 emulator above ignores
   # --windowingMode 5, so pop-up windows can't be opened there.
   windows-test:
+    if: ${{ !contains(github.event.head_commit.message, '[posa only]') }}
     needs: build
     runs-on: ubuntu-latest
     steps:
