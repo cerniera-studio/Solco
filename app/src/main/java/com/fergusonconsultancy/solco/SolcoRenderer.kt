@@ -174,6 +174,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
     fun locked(v: Boolean) {
         val was = locked
         locked = v
+        if (was != v) Log.i(TAG, if (v) "Posa: locked, the grain lies at home" else "Posa: unlocked")
         // Posa: there are no widgets on the lock screen, so the grain lies at home there (laid unseen, as
         // the screen comes on) and settles round them once the home screen is back
         if (v) { scene?.takeIf { it.posed.isNotEmpty() }?.pose(emptyList(), null, atOnce = true) } else if (was) pose()

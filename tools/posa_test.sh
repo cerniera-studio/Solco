@@ -69,8 +69,7 @@ settled() { # count what
     sleep 0.5
   done
   fail "$2: never settled round $1"; echo "$l" | tail -25 | tee -a posa.txt
-  adb shell dumpsys wallpaper | grep -vE "^ *$" | head -60 >> posa.txt; adb shell dumpsys package queries 2>/dev/null | grep -A12 -E "foldwidgets" | head -40 >> posa.txt
-  exit 1
+  return 1
 }
 
 adb shell wm size 1080x2520; adb shell wm density 420; sleep 4

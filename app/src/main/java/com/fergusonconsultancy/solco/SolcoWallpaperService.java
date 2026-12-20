@@ -152,6 +152,23 @@ public class SolcoWallpaperService extends WallpaperService {
                 final boolean locked = !Intent.ACTION_USER_PRESENT.equals(i.getAction()) && keyguardLocked();
                 v.queueEvent(() -> renderer.locked(locked));
                 v.requestRender();
+                if (Intent.ACTION_USER_PRESENT.equals(i.getAction())) handler.removeCallbacks(unlocking);
+                else if (locked) { handler.removeCallbacks(unlocking); handler.postDelayed(unlocking, 300); }
+            }
+        };
+
+        /**
+         * Android's word that the phone is unlocked can come seconds late, with the home screen already in
+         * view. So while the lock screen shows this wallpaper, and only then, it is asked three times a second.
+         */
+        private final Runnable unlocking = new Runnable() {
+            @Override
+            public void run() {
+                GLView v = view;
+                if (v == null || !visible) return;
+                if (keyguardLocked()) { handler.postDelayed(this, 300); return; }
+                v.queueEvent(() -> renderer.locked(false));
+                v.requestRender();
             }
         };
 
@@ -176,7 +193,10 @@ public class SolcoWallpaperService extends WallpaperService {
             @Override
             public void onReceive(Context c, Intent i) {
                 GLView v = view;
-                if (v != null) v.queueEvent(() -> renderer.pose());
+                if (v == null) return;
+                final boolean locked = keyguardLocked();
+                v.queueEvent(() -> { renderer.locked(locked); renderer.pose(); });
+                v.requestRender();
             }
         };
 
@@ -184,7 +204,8 @@ public class SolcoWallpaperService extends WallpaperService {
             @Override
             public void onReceive(Context c, Intent i) {
                 if (view == null) return;
-                view.queueEvent(() -> renderer.refresh());
+                final boolean locked = keyguardLocked();
+                view.queueEvent(() -> { renderer.locked(locked); renderer.refresh(); });
                 view.requestRender();
                 weather();
                 turno();
@@ -296,6 +317,8 @@ public class SolcoWallpaperService extends WallpaperService {
                 countSteps();
                 final boolean locked = keyguardLocked();
                 view.queueEvent(() -> { renderer.locked(locked); renderer.refresh(); });
+                handler.removeCallbacks(unlocking);
+                if (locked) handler.postDelayed(unlocking, 300);
                 arrive();
                 weather();
                 turno();
@@ -384,6 +407,7 @@ public class SolcoWallpaperService extends WallpaperService {
             Prefs.of(SolcoWallpaperService.this).unregisterOnSharedPreferenceChangeListener(this);
             Trail.INSTANCE.save(SolcoWallpaperService.this);
             try { SolcoWallpaperService.this.unregisterReceiver(lock); } catch (IllegalArgumentException ignored) { }
+            handler.removeCallbacks(unlocking);
             listen(false);
             FoldWatch.unlisten();
             if (view != null) {
