@@ -18,11 +18,33 @@ adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher >/dev/n
 adb shell cmd package set-home-activity --user 0 $B/.Bench
 
 prefs() { # style finish extra
-  printf '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="style">%s</string><string name="finish">%s</string><string name="growth_start">%s</string>%s</map>\n' "$1" "$2" "$(date -d '-26 days' +%F)" "${3:-}" > solco.xml
+  # Forty-seven days of real-looking use, so Tronco's trunk fills the glass as it does on the phone
+  local rec; rec=$(python3 - <<'PY'
+import datetime, random
+random.seed(5); t = datetime.date.today(); m = []; hr = []
+for i in range(47):
+    d = t - datetime.timedelta(days=46 - i); a = [0] * 24
+    for x in range(24): a[x] = random.randint(15, 55) if x in (7, 8, 12, 13, 19, 20, 21, 22) else random.randint(0, 6) if 9 <= x <= 18 else 0
+    k = random.uniform(.2, 1); a = [int(v * k) for v in a]; m.append(f"{d}={sum(a)}"); hr.append(f"{d}=" + ",".join(map(str, a)))
+print('<string name="growth">' + ";".join(m) + '</string><string name="growth_h">' + ";".join(hr) + '</string>')
+PY
+)
+  printf '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="style">%s</string><string name="finish">%s</string><string name="growth_start">%s</string>%s%s</map>\n' "$1" "$2" "$(date -d '-46 days' +%F)" "$rec" "${3:-}" > solco.xml
   adb push solco.xml /data/local/tmp/solco.xml >/dev/null; adb shell chmod 644 /data/local/tmp/solco.xml
   adb shell am force-stop $S
   adb shell run-as $S mkdir -p shared_prefs; adb shell run-as $S cp /data/local/tmp/solco.xml shared_prefs/solco.xml
 }
+# Closing Solco makes Android drop it as the wallpaper, so it is set again after every change
+wear() {
+  prefs "$@"
+  adb shell am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT $S/.SolcoWallpaperService >/dev/null
+  sleep 8; tap_text "Set wallpaper" || fail "no Set wallpaper button"
+  sleep 2; tap_text "Home and lock screens" || tap_text "Home screen" || true
+  sleep 4; adb shell input keyevent KEYCODE_HOME; sleep 2
+  adb shell dumpsys wallpaper | grep -q SolcoWallpaperService || fail "Solco isn't the wallpaper"
+}
+# Banco has no pages to swipe, so nothing tells Live mode that the page changed: the shade, opened and shut, does
+nudge() { adb shell cmd statusbar expand-notifications; sleep 0.7; adb shell cmd statusbar collapse; sleep 0.5; }
 cmd() {
   SEQ=$((SEQ + 1)); adb shell "$(q am start -n $B/.Bench --es seq $SEQ "$@")" >/dev/null
   for i in $(seq 1 40); do adb shell "[ -f $BF/done-$SEQ ]" && break; sleep 0.5; done
@@ -49,13 +71,7 @@ settled() { # count what
 }
 
 adb shell wm size 1080x2520; adb shell wm density 420; sleep 4
-prefs TRONCO CARBONIO
-adb shell am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT $S/.SolcoWallpaperService >/dev/null
-sleep 10
-tap_text "Set wallpaper" || fail "no Set wallpaper button"
-sleep 2; tap_text "Home and lock screens" || tap_text "Home screen" || true
-sleep 5; adb shell input keyevent KEYCODE_HOME; sleep 2
-adb shell dumpsys wallpaper | grep -q SolcoWallpaperService || fail "Solco isn't the wallpaper"
+wear TRONCO CARBONIO
 cmd --es cmd providers; adb pull $BF/providers.txt . >/dev/null
 P() { grep -m1 "$1" providers.txt | cut -f1; }
 MU=$(P "/.MusicSmall"); WE=$(P "/.WeatherSmall"); AG=$(P "/.AgendaLarge"); MO=$(P "/.MonthLarge")
@@ -64,31 +80,31 @@ say "widgets: $MU $WE $AG $MO"
 COVER1="music|$MU|25|77|362|182;agenda|$AG|25|629|255|202"; COVER2="weather|$WE|148|115|238|240;month|$MO|25|619|246|216"
 MAIN1="music|$MU|37|62|315|187;agenda|$AG|450|553|247|191"; MAIN2="month|$MO|45|449|240|241;weather|$WE|420|100|270|233"
 pages() { # style shape page1 page2
-  cmd --es cmd clear; sleep 3; shot "$1-$2-none"
-  mark; cmd --es cmd place --es spec "$3"; settled 2 "$1 $2, first page"; sleep 3; shot "$1-$2-page1"
-  mark; cmd --es cmd place --es spec "$4"; settled 2 "$1 $2, second page"; sleep 3; shot "$1-$2-page2"
-  mark; cmd --es cmd clear; settled 0 "$1 $2, a page with none"; sleep 1; shot "$1-$2-cleared"
+  cmd --es cmd clear; nudge; sleep 3; shot "$1-$2-none"
+  mark; cmd --es cmd place --es spec "$3"; nudge; settled 2 "$1 $2, first page"; sleep 3; shot "$1-$2-page1"
+  mark; cmd --es cmd place --es spec "$4"; nudge; settled 2 "$1 $2, second page"; sleep 3; shot "$1-$2-page2"
+  mark; cmd --es cmd clear; nudge; settled 0 "$1 $2, a page with none"; sleep 1; shot "$1-$2-cleared"
   # Nothing may move once at rest
-  mark; sleep 6; adb logcat -d -s Solco:I | grep -q "settles round" && fail "$1 $2: stirred with nothing changed"
+  mark; nudge; sleep 5; adb logcat -d -s Solco:I | grep -q "settles round" && fail "$1 $2: stirred with nothing changed"
 }
 pages Tronco cover "$COVER1" "$COVER2"
 # The lock screen: home while locked, settled again once the home screen is back
-cmd --es cmd place --es spec "$COVER1"; sleep 5
-mark; adb shell input keyevent KEYCODE_SLEEP; sleep 3; adb shell input keyevent KEYCODE_WAKEUP; sleep 3; shot Tronco-cover-locked
-adb shell wm dismiss-keyguard; adb shell input keyevent KEYCODE_HOME; settled 2 "Tronco, after unlocking"
-# Laid afresh while the page stays put: at rest at once, no movement
-mark; adb shell am broadcast -a android.intent.action.TIME_SET >/dev/null 2>&1; sleep 3
+cmd --es cmd place --es spec "$COVER1"; nudge; sleep 5
+adb shell locksettings set-pin 1234 >/dev/null
+mark; adb shell input keyevent KEYCODE_SLEEP; sleep 4; adb shell input keyevent KEYCODE_WAKEUP; sleep 3; shot Tronco-cover-locked
+adb shell wm dismiss-keyguard; sleep 2; adb shell input text 1234; adb shell input keyevent KEYCODE_ENTER; settled 2 "Tronco, after unlocking"
+adb shell locksettings clear --old 1234 >/dev/null
 # Off in Settings: nothing settles
-prefs TRONCO CARBONIO '<boolean name="posa" value="false" />'; mark; sleep 6; cmd --es cmd place --es spec "$COVER2"; sleep 5
+wear TRONCO CARBONIO '<boolean name="posa" value="false" />'; mark; cmd --es cmd place --es spec "$COVER2"; nudge; sleep 5
 adb logcat -d -s Solco:I | grep -q "settles round 2" && fail "settled with the setting off" || say "ok: off means off"
 
-prefs STAGIONE VISCONTI; sleep 6; pages Stagione cover "$COVER1" "$COVER2"
+wear STAGIONE VISCONTI; pages Stagione cover "$COVER1" "$COVER2"
 adb shell wm size 1968x2184; sleep 5; adb shell input keyevent KEYCODE_HOME; sleep 3
 pages Stagione main "$MAIN1" "$MAIN2"
-prefs TRONCO NOTTE; sleep 6; pages Tronco main "$MAIN1" "$MAIN2"
+wear TRONCO NOTTE; pages Tronco main "$MAIN1" "$MAIN2"
 adb shell wm size 2520x1080; sleep 5; adb shell input keyevent KEYCODE_HOME; sleep 3
 pages Tronco cover-turned "music|$MU|48|41|346|214;agenda|$AG|652|41|250|247" "weather|$WE|67|41|250|247"
-prefs ORBITA VISCONTI; sleep 6; mark; cmd --es cmd place --es spec "weather|$WE|67|41|250|247"; sleep 5
+wear ORBITA VISCONTI; mark; cmd --es cmd place --es spec "weather|$WE|67|41|250|247"; nudge; sleep 5
 adb logcat -d -s Solco:I | grep -q "settles round" && fail "Orbita settled; only Tronco and Stagione should" || say "ok: Orbita is left as it was"
 # The setting, as it reads with Live mode on and off
 adb shell wm size 1080x2520; prefs TRONCO CARBONIO; sleep 3
