@@ -86,6 +86,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
     /** The minute changed, or the wallpaper came back into view. */
     fun refresh() {
         dirtySky = true
+        pose()
         val s = scene ?: return
         if (s.style == Style.TRONCO && (LocalDate.now() != builtDay || SystemClock.elapsedRealtime() - builtAt > 15 * 60_000L)) dirtyBuild = true
         // Stagione moves on a day at midnight; Sentiero is raked again then, and relaid as the trail grows
@@ -170,7 +171,41 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
     /** Whether the phone is locked, or this is the system's preview: the family's still is taken at neither. */
     @Volatile var locked = false
     @Volatile var preview = false
-    fun locked(v: Boolean) { locked = v }
+    fun locked(v: Boolean) {
+        val was = locked
+        locked = v
+        if (was != v) Log.i(TAG, if (v) "Posa: locked, the grain lies at home" else "Posa: unlocked")
+        // Posa: there are no widgets on the lock screen, so the grain lies at home there (laid unseen, as
+        // the screen comes on) and settles round them once the home screen is back
+        if (v) { scene?.takeIf { it.posed.isNotEmpty() }?.pose(emptyList(), null, atOnce = true) } else if (was) pose()
+    }
+
+    // ---- Posa: the grain settles round the widgets on the page at rest (20 Dec 2026) ----
+    private class Pose(val scene: Scene, val boxes: List<PosaRules.Box>, val to: Pair<FloatArray, FloatArray>?)
+    @Volatile private var asked: Pose? = null
+    /** Pages whose own still has been saved since the grain was laid, by their widgets' places. */
+    private val stilled = HashSet<List<PosaRules.Box>>()
+
+    /** Asks Fold Widgets where the widgets are, away from the GL thread, and settles round them if they moved. */
+    fun pose() {
+        val s = scene ?: return
+        if (!s.settles || preview || locked) return
+        worker.execute {
+            val boxes = if (Posa.on(ctx)) Posa.read(ctx, s.w, s.h)?.places ?: emptyList() else emptyList()
+            if (boxes == s.posed) return@execute
+            asked = Pose(s, boxes, s.rests(boxes))
+            wake.run()
+        }
+    }
+
+    /** On the GL thread: the grain sets out for its new rest, unless it is there or on its way already. */
+    private fun takePose(s: Scene) {
+        val p = asked ?: return
+        asked = null
+        if (p.scene !== s || locked || p.boxes == s.posed) return
+        s.pose(p.boxes, p.to, atOnce = false)
+        Log.i(TAG, "Posa: ${s.style.name} settles round ${p.boxes.size} on ${w}x$h: " + p.boxes.joinToString(" ") { "${it.x.toInt()},${it.y.toInt()},${it.w.toInt()},${it.h.toInt()}" })
+    }
 
     /** What the last build was laid from: the weather reading and Sentiero's trail. */
     @Volatile private var builtWx = 0L
@@ -194,6 +229,8 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         building = true
         dirtyBuild = false
         val bw = w; val bh = h
+        // Posa: the same style laid afresh (a ray refilled, a new hour's ring) is already at rest round its widgets
+        val before = scene
         worker.execute {
             try {
                 val t0 = SystemClock.elapsedRealtime()
@@ -223,6 +260,8 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
                     cols[4 * i + 2] = (c and 0xFF) / 255f
                     cols[4 * i + 3] = sc.hash[i]
                 }
+                if (before != null && before.style == style && before.w == bw && before.h == bh && before.posed.isNotEmpty() && Posa.on(ctx))
+                    sc.pose(before.posed, sc.rests(before.posed), atOnce = true)
                 val back = Backdrop.paint(sc, f)
                 ready = Prepared(bw, bh, sc, f, cols, back, SystemClock.elapsedRealtime() - t0)
             } catch (t: Throwable) {
@@ -262,6 +301,9 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         reported = false
         lastBuildMs = p.ms
         stillDue = true
+        stilled.clear()
+        if (locked && s.posed.isNotEmpty()) s.pose(emptyList(), null, atOnce = true)
+        pose()
         veil = null
         albaCheck = true
         Log.d(TAG, "built ${s.style.name} ${finish.name} ${w}x$h, ${s.n} grains in ${p.ms} ms, cover=${s.cover}")
@@ -350,7 +392,10 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
             s.stir(pendingStir, pendingFast, Prefs.concentrato(ctx), now, Prefs.depth(ctx).grain, Prefs.linger(ctx).decay)
             pendingStir = 0
         }
+        takePose(s)
+        val posing = s.posing
         val moving = s.step(now)
+        if (posing && !s.posing) Log.i(TAG, "Posa: at rest")
         // Alba: the grooves and the sun come up from the bare ground as the grain rises
         val up = s.risen
 
@@ -396,8 +441,13 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         for (p in sparks) { val hw = p[2] / 2f; drawQuad(tex[3], p[0] - hw, p[1] - hw, p[0] + hw, p[1] + hw, up) }
 
         // A still for the family's glass (27 Nov 2026): after a build, then now and then; never while locked
-        if (!locked && !preview && !dirtyBuild && !building && !s.rising && !s.folding) {
-            runCatching { Still.maybe(ctx, w, h, s.cover, fresh = stillDue) }.onFailure { Log.w(TAG, "still", it) }
+        if (!locked && !preview && !dirtyBuild && !building && !s.rising && !s.folding && !s.posing) {
+            // Posa: the grain lies differently on each page, so each page's glass needs a still of its own, once
+            // for each laying. Only that page's widgets redraw over it. A still for every widget starts the pages again.
+            val page = !stillDue && s.posed.isNotEmpty() && s.posed !in stilled
+            runCatching {
+                if (Still.maybe(ctx, w, h, s.cover, fresh = stillDue || page, page = page)) { if (!page) stilled.clear(); stilled += s.posed }
+            }.onFailure { Log.w(TAG, "still", it) }
             stillDue = false
         }
         if (!reported) {

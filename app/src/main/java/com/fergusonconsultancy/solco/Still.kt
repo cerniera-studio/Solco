@@ -39,10 +39,11 @@ object Still {
     fun stamp(c: Context, cover: Boolean) = prefs(c).getLong(if (cover) "cover" else "main", 0L)
 
     /** Called on the GL thread after a frame is drawn. [fresh]: the scene was just built. */
-    fun maybe(c: Context, w: Int, h: Int, cover: Boolean, fresh: Boolean) {
+    /** [page]: the grain has settled round one page's widgets, so only those need redraw (Posa). Returns whether it was taken. */
+    fun maybe(c: Context, w: Int, h: Int, cover: Boolean, fresh: Boolean, page: Boolean = false): Boolean {
         val now = SystemClock.elapsedRealtime()
         val prev = last[cover]
-        if (!fresh && prev != null && now - prev < EVERY_MS) return
+        if (!fresh && prev != null && now - prev < EVERY_MS) return false
         last[cover] = now
         val buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
         GLES20.glReadPixels(0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
@@ -60,10 +61,11 @@ object Still {
                 tmp.renameTo(f)
                 prefs(app).edit().putLong(if (cover) "cover" else "main", System.currentTimeMillis()).apply()
                 // Fold Widgets redraws over it and tells its followers
-                app.sendBroadcast(Intent("com.cerniera.SOLCO_STILL").setPackage("com.fergusonconsultancy.foldwidgets"))
-                android.util.Log.i("Solco", "still saved for the ${if (cover) "cover" else "main"} screen, ${still.width}x${still.height}")
+                app.sendBroadcast(Intent("com.cerniera.SOLCO_STILL").setPackage("com.fergusonconsultancy.foldwidgets").putExtra("page", page))
+                android.util.Log.i("Solco", "still saved for the ${if (cover) "cover" else "main"} screen${if (page) "'s page" else ""}, ${still.width}x${still.height}")
             }.onFailure { android.util.Log.w("Solco", "still not saved", it) }
         }
+        return true
     }
 }
 
