@@ -44,8 +44,8 @@ wear() {
   sleep 4; adb shell input keyevent KEYCODE_HOME; sleep 2
   adb shell dumpsys wallpaper | grep -q SolcoWallpaperService || fail "Solco isn't the wallpaper"
 }
-# Banco has no pages to swipe, so nothing tells Live mode that the page changed: the shade, opened and shut, does
-nudge() { adb shell cmd statusbar expand-notifications; sleep 0.7; adb shell cmd statusbar collapse; sleep 0.5; }
+# Banco has no pages to swipe, so nothing tells Live mode that the page changed: leaving home and coming back does
+nudge() { adb shell am start -W -n $FW/.SettingsActivity >/dev/null 2>&1; sleep 1; adb shell input keyevent KEYCODE_HOME; sleep 1; }
 cmd() {
   SEQ=$((SEQ + 1)); adb shell "$(q am start -n $B/.Bench --es seq $SEQ "$@")" >/dev/null
   for i in $(seq 1 40); do adb shell "[ -f $BF/done-$SEQ ]" && break; sleep 0.5; done
