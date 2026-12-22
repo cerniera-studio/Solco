@@ -30,13 +30,13 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 ## The sky
 
 - [ ] The low winter sun still reads well, and doesn't look lost at the edge
-- [ ] A night with no moon feels right rather than empty <!-- giro: dark -->
+- [x] A night with no moon feels right rather than empty <!-- giro: dark -->
 - [ ] The planets read as planets, not as stray grain <!-- giro: dark -->
 - [ ] With the phone turned, the moon's tilt looks right <!-- giro: turned, dark -->
 
 ## Finishes
 
-- [ ] Carbonio and Grafite: the wallpaper meets the black round the screen with no edge to be seen <!-- giro: dark -->
+- [x] Carbonio and Grafite: the wallpaper meets the black round the screen with no edge to be seen <!-- giro: dark -->
 
 ## Copertina
 
