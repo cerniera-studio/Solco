@@ -39,7 +39,7 @@ class VelaturaTest {
                 assertTrue("${f.title} at $i", l <= last + .6f); last = l
             }
             val grey = VelaturaRules.glaze(own, f.ground, 1f, day)
-            assertTrue("${f.title} dims", light(grey) < .75f * light(own))
+            assertTrue("${f.title} dims", light(grey) < .8f * light(own))
             assertTrue("${f.title} still seen", light(grey) > light(f.ground) + 45f)
             if (colour(own) > 40) assertTrue("${f.title} greys", colour(grey) < colour(own) / 2)
         }

@@ -71,7 +71,7 @@ object VelaturaRules {
         if (e <= 0f) return col
         fun ch(c: Int, s: Int) = ((c shr s) and 0xFF).toFloat()
         val l = .299f * ch(col, 16) + .587f * ch(col, 8) + .114f * ch(col, 0)
-        val sink = (if (day) .44f else .40f) * e
+        val sink = (if (day) .44f else .26f) * e
         fun mix(s: Int, cool: Float): Int {
             val grey = ch(col, s) + (l * cool - ch(col, s)) * .8f * e
             return (grey + (ch(ground, s) - grey) * sink + .5f).toInt().coerceIn(0, 255)
