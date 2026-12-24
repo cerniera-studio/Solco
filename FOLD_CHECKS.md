@@ -13,7 +13,7 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 ## Posa: the grain round your widgets
 
 - [x] Tronco: swipe to a page with Cerniera widgets, and the rings rise past each one and settle with no dark edge <!-- giro: cover -->
-- [ ] Stagione: the rays part round each widget and close by their tips <!-- giro: main -->
+- [x] Stagione: the rays part round each widget and close by their tips <!-- giro: main -->
 - [x] The wait after a swipe feels natural, not late
 - [x] A widget stack turning every 8 seconds never stirs the grain
 - [x] Opening and closing the app drawer doesn't set the grain moving in a way that distracts
