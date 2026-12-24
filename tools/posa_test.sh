@@ -118,7 +118,8 @@ flip() { # what it should say, name
   local b=""; for i in $(seq 1 14); do
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
     b=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep 'text="Velatura"' | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
-    [ -n "$b" ] && break; adb shell input swipe 8 1800 8 1100 300; sleep 1; done
+    # Well clear of the foot, so the tap lands on the switch and not on the gesture bar (24 Dec: it missed there)
+    [ -n "$b" ] && [ "$(echo $b | cut -d' ' -f4)" -lt 2150 ] && break; adb shell input swipe 8 1800 8 1300 400; sleep 1; done
   [ -z "$b" ] && { fail "no Velatura in Solco's settings"; return; }
   set -- "$1" "$2" $b; adb shell input tap 940 $(( ($4 + $6) / 2 + 40 )); sleep 1; shot "velatura-$2-setting"
   mark; adb shell input keyevent KEYCODE_HOME
