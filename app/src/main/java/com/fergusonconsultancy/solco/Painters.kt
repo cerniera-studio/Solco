@@ -2,6 +2,7 @@ package com.fergusonconsultancy.solco
 
 import com.cerniera.kit.withAlpha
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -46,19 +47,26 @@ object Backdrop {
  */
 object DiscPainter {
     /** [tint]: the live wallpaper and its preview take Copertina's colours; the Settings tiles never do. */
-    fun paint(f: Finish, sky: SkyState, luna: Boolean, rad: Float, dp: Float, tint: Boolean = false): Bitmap {
+    /**
+     * [veil]: Velatura, the real cloud over the disc, 0 clear to 1 overcast. The colour greys and sinks towards
+     * the ground, the rim softens, the speckle and highlight go, and the cloud holds a halo of its light.
+     */
+    fun paint(f: Finish, sky: SkyState, luna: Boolean, rad: Float, dp: Float, tint: Boolean = false, veil: Float = 0f): Bitmap {
+        val e = VelaturaRules.ease(veil)
+        val soft = rad * VelaturaRules.soft(e)
         // Copertina: a lens of the sleeve's colour round the disc, out to 1.7 radii (the picture grows to hold it;
         // it is drawn centred on the disc, so nothing else moves)
         val glow = if (tint) Copertina.glow() else null
-        val reach = if (glow != null) 1.7f else 1f
+        val lens = 1.7f
+        val reach = max(if (glow != null) lens else 1f, if (e > 0f) 1.9f else 1f)
         val s = ceil(rad * 2 * reach + 4).toInt().coerceAtLeast(4)
         val b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val g = Canvas(b)
         val k = s / 2f
         if (glow != null) {
             // 27 Nov: the moon's lens was too bright at night; it glows at about half the sun's
-            val a = Copertina.amount * (if (sky.day) .62f else .28f)
-            val R = rad * reach
+            val a = Copertina.amount * (if (sky.day) .62f else .28f) * (1f - .7f * e)
+            val R = rad * lens
             val edge = rad / R
             g.drawCircle(k, k, R, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 // Clear inside the disc, so a crescent moon's unlit side stays dark; brightest at the rim, gone by 1.7 radii
@@ -66,9 +74,20 @@ object DiscPainter {
                     floatArrayOf(0f, edge * .97f, edge, edge + (1f - edge) * .35f, 1f), Shader.TileMode.CLAMP)
             })
         }
-        val col = if (tint) Copertina.disc(f, sky.day) else if (sky.day) f.discDay else f.discNight
+        val own = VelaturaRules.glaze(if (sky.day) f.discDay else f.discNight, f.ground, e, sky.day)
+        val col = if (tint) Copertina.disc(own, sky.day) else own
+        if (e > 0f) {
+            // The light the cloud scatters, falling away softly from the rim
+            val a = VelaturaRules.halo(e, sky.day) * if (sky.day || !luna) 1f else (.3f + .7f * (1f - cos(2 * PI * sky.phase).toFloat()) / 2f)
+            val R = rad * 1.85f
+            val p0 = .8f / 1.85f
+            val stops = FloatArray(8) { if (it == 0) 0f else p0 + (1f - p0) * (it - 1) / 6f }
+            val cols = IntArray(8) { withAlpha(col, a * (if (it == 0) 1f else (1f - (it - 1) / 6f).pow(2.2f))) }
+            g.drawCircle(k, k, R, Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply { shader = RadialGradient(k, k, R, cols, stops, Shader.TileMode.CLAMP) })
+        }
         val dim = if (sky.day) 1f else .82f
         val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        if (soft > .5f) fill.maskFilter = BlurMaskFilter(soft, BlurMaskFilter.Blur.NORMAL)
         val circle = RectF(k - rad, k - rad, k + rad, k + rad)
         if (!sky.day && luna) {
             // The unlit limb, then the lit part bounded by the terminator, a half ellipse
@@ -97,7 +116,7 @@ object DiscPainter {
             g.drawCircle(k, k, rad, fill)
         }
         g.save()
-        g.clipPath(Path().apply { addCircle(k, k, rad, Path.Direction.CW) })
+        g.clipPath(Path().apply { addCircle(k, k, max(1f, rad - soft), Path.Direction.CW) })
         val rng = Rng(101)
         val count = min(40_000, (rad * rad / (5f * dp)).toInt())
         val buckets = Array(6) { FloatArray(count * 2) }
@@ -113,16 +132,16 @@ object DiscPainter {
         val sp = Paint().apply { strokeWidth = max(1f, dp); strokeCap = Paint.Cap.SQUARE }
         for (bi in 0 until 6) {
             if (nb[bi] == 0) continue
-            sp.color = withAlpha(if (bi >= 3) 0xFFFFFF else f.speck, .05f + (bi % 3 + .5f) / 3f * .10f)
+            sp.color = withAlpha(if (bi >= 3) 0xFFFFFF else f.speck, (.05f + (bi % 3 + .5f) / 3f * .10f) * (1f - e))
             g.drawPoints(buckets[bi], 0, nb[bi], sp)
         }
         val hl = RadialGradient(k - rad * .45f, k - rad * .5f, rad * 1.1f,
-            withAlpha(0xFFFAF0, if (sky.day) .16f else .08f), withAlpha(0xFFFAF0, 0f), Shader.TileMode.CLAMP)
+            withAlpha(0xFFFAF0, (if (sky.day) .16f else .08f) * (1f - e)), withAlpha(0xFFFAF0, 0f), Shader.TileMode.CLAMP)
         g.drawRect(0f, 0f, s.toFloat(), s.toFloat(), Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = hl })
         g.restore()
         // The lens's rim: a fine line of the sleeve's colour where the lamp meets the glass
         if (glow != null) g.drawCircle(k, k, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = max(1f, 1.4f * dp); color = withAlpha(glow, (if (sky.day) .55f else .32f) * Copertina.amount)
+            style = Paint.Style.STROKE; strokeWidth = max(1f, 1.4f * dp); color = withAlpha(glow, (if (sky.day) .55f else .32f) * Copertina.amount * (1f - e))
         })
         return b
     }
@@ -156,9 +175,13 @@ class ScenePainter {
     private val cnt = IntArray(6)
     private val paint = Paint().apply { strokeCap = Paint.Cap.SQUARE }
     private val veilPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val sparkPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    /** Adds, so the two discs' shares always make one whole disc. */
+    private val glazePaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD) }
 
     fun draw(cv: Canvas, s: Scene, f: Finish, back: Bitmap, disc: Bitmap?, dx: Float, dy: Float, dot: Float,
-             sparks: List<FloatArray> = emptyList(), spark: Bitmap? = null, tint: Boolean = false) {
+             sparks: List<FloatArray> = emptyList(), spark: Bitmap? = null, tint: Boolean = false,
+             was: Bitmap? = null, k: Float = 1f, seen: Float = 1f) {
         // Alba: while the grain rises, the grooves and the sun come up from the bare ground
         val up = s.risen
         val veil = if (up < 1f) veilPaint.apply { alpha = (up * 255).toInt() } else null
@@ -179,10 +202,19 @@ class ScenePainter {
             paint.color = withAlpha(if (tint) Copertina.grain(f, bi / 2) else f.grain[bi / 2], f.grainA * (if (bi % 2 == 1) .25f else 1f))
             cv.drawPoints(buf[bi], 0, cnt[bi], paint)
         }
-        if (disc != null) cv.drawBitmap(disc, dx - disc.width / 2f, dy - disc.height / 2f, veil)
+        if (k < 1f) {
+            // Velatura: the glaze thickening or lifting, from the disc it [was] to the disc it is ([k] of the way)
+            val half = max(was?.width ?: 0, disc?.width ?: 0) / 2f
+            val layer = cv.saveLayer(dx - half, dy - half, dx + half, dy + half, veil)
+            was?.let { glazePaint.alpha = ((1f - k) * 255).toInt(); cv.drawBitmap(it, dx - it.width / 2f, dy - it.height / 2f, glazePaint) }
+            disc?.let { glazePaint.alpha = 255 - ((1f - k) * 255).toInt(); cv.drawBitmap(it, dx - it.width / 2f, dy - it.height / 2f, glazePaint) }
+            cv.restoreToCount(layer)
+        } else if (disc != null) cv.drawBitmap(disc, dx - disc.width / 2f, dy - disc.height / 2f, veil)
+        // [seen]: how much of the planets' light comes through the cloud
         if (spark != null) for (p in sparks) {
             val hw = p[2] / 2f
-            cv.drawBitmap(spark, null, RectF(p[0] - hw, p[1] - hw, p[0] + hw, p[1] + hw), veil)
+            sparkPaint.alpha = (up.coerceIn(0f, 1f) * seen * 255).toInt()
+            cv.drawBitmap(spark, null, RectF(p[0] - hw, p[1] - hw, p[0] + hw, p[1] + hw), sparkPaint)
         }
     }
 }

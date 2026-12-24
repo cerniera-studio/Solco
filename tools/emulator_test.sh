@@ -223,6 +223,41 @@ if [ -n "$xy" ]; then adb shell input tap $xy; sleep 7; adb exec-out screencap -
 else echo "::error::no Turno week in Solco's settings" | tee -a shapes.txt; fi
 adb shell wm size reset
 
+# Velatura (24 Dec 2026): the sun or moon as it is now under no cloud, half and overcast, on the cover and the main
+# screen; the real night sky in Settings under the same three; Show me the cloud; and a reading gone stale, so the
+# real one is fetched and the glaze glides there in the wallpaper itself
+adb shell settings put global window_animation_scale 1
+wx() { echo "<string name=\"wx\">0:0:3:$1:3:250:$(($(date +%s) - ${2:-0})):0</string>"; }
+shoot() { adb shell am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT $WP; sleep 9; adb exec-out screencap -p > "$1"; adb shell input keyevent KEYCODE_BACK; sleep 1; }
+for sz in 1080x2520 2256x2504; do
+  adb shell wm size $sz; sleep 2
+  for st in ORBITA DESERTO; do for cl in 0 50 100; do
+    prefs "<string name=\"style\">$st</string><string name=\"finish\">CARBONIO</string>$(wx $cl)"
+    shoot "shot-velatura-$st-${sz%x*}-$cl.png"
+  done; done
+done
+adb shell wm size 1080x2520; sleep 2
+for cl in 0 50 100; do
+  prefs "<string name=\"style\">MAREA</string><string name=\"finish\">VISCONTI</string>$(wx $cl)"
+  adb shell am start -W -n $PKG/.SettingsActivity --es night 2026-11-19T23:30:00Z >/dev/null; sleep 7
+  adb exec-out screencap -p > shot-velatura-night-$cl.png
+done
+prefs "<string name=\"style\">ORBITA</string><string name=\"finish\">VISCONTI</string>$(wx 0)"
+adb shell am start -W -n $PKG/.SettingsActivity --es night 2026-11-19T23:30:00Z >/dev/null; sleep 6
+xy=""; for i in 1 2 3 4 5 6 7 8 9 10; do xy=$(find_text "Show me the cloud"); [ -n "$xy" ] && break; adb shell input swipe 8 1890 8 1000 300; sleep 1; done
+adb exec-out screencap -p > shot-velatura-row.png
+if [ -n "$xy" ]; then adb shell input tap $xy; sleep 2; for i in 1 2 3 4; do adb exec-out screencap -p > shot-velatura-show-$i.png; sleep 1; done
+else echo "::error::no 'Show me the cloud' in Solco's settings" | tee -a shapes.txt; fi
+for cl in 0 100; do
+  prefs "<string name=\"style\">ORBITA</string><string name=\"finish\">VISCONTI</string>$(wx $cl 1500)"
+  adb shell am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT $WP
+  for i in 1 2 3 4 5 6; do sleep 1.2; adb exec-out screencap -p > shot-velatura-glide-$cl-$i.png; done
+  echo "Velatura from $cl%: $(adb shell run-as $PKG cat shared_prefs/solco.xml | grep -o 'wx[a-z_]*">[^<]*' | tr '\n' ' ')" | tee -a shapes.txt
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+done
+adb logcat -d | grep "Velatura:" | tee -a shapes.txt
+adb shell wm size reset
+
 adb logcat -d > logcat.txt
 grep -E "Solco|solco|AndroidRuntime|FATAL" logcat.txt > app-log.txt || true
 # A shape that hides the wallpaper or its action, or a turn that reads as a fold, fails the run

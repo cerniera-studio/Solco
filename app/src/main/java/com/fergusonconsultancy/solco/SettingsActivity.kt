@@ -187,6 +187,10 @@ class SettingsActivity : Activity() {
                 Toggle(this@SettingsActivity, Prefs.luna(this@SettingsActivity)) { Prefs.setLuna(this@SettingsActivity, it); repaintAll() }))
             row(Row(this@SettingsActivity, "Notturno", "After dusk, the real night: the moon where it is and tilted as it is, gone when it has set, and the bright planets as sparks.",
                 Toggle(this@SettingsActivity, Prefs.notturno(this@SettingsActivity)) { Prefs.setNotturno(this@SettingsActivity, it); repaintAll(); showNight() }))
+            // Velatura (24 Dec 2026): on for every style unless turned off
+            row(Row(this@SettingsActivity, "Velatura", "The sun and moon dim and soften under the real cloud, on every style, and the planets fade with them. They lift again when the sky clears.",
+                Toggle(this@SettingsActivity, Velatura.on(this@SettingsActivity)) { Velatura.setOn(this@SettingsActivity, it); preview.cloud(); fillDiag() }))
+            velaturaShow(this) { showOnPreview(hold = SHOW_CLOUD + 200L) { preview.showCloud() } }
         })
         screen.add(lunaNote.apply { setPadding(px(4), px(10), 0, 0) })
         // Where the sun and moon are read for: the phone's place, or Leeds until location is allowed
@@ -534,6 +538,7 @@ class SettingsActivity : Activity() {
             "GPU problem: " + (Gpu.get(this, "gl_error") ?: "none"),
             "Widgets seen: " + Posa.read(this, windowManager.currentWindowMetrics.bounds.width(), windowManager.currentWindowMetrics.bounds.height()).let {
                 if (it == null) "Fold Widgets can't say" else if (!it.live) "Live mode off" else "${it.places.size} on this screen's last page" },
+            "Cloud over ${Sky.place.name}: " + Velatura.describe(this),
             "Tronco record began: " + Growth.start(this),
             "Step counter: " + (if (Steps.sensor(this) == null) "absent" else if (Steps.allowed(this)) "allowed, ${Steps.count(this)} steps today" else "present, not allowed"),
             "Version: $version",
@@ -558,6 +563,7 @@ class SettingsActivity : Activity() {
             "A fast fold" to "A fast fold leaves the bands emptier for a moment, so only the swing's trajectory reads; they fill back in as the grain settles.",
             "Nothing to press" to "Nothing on the wallpaper is a control. The sun or moon, the battery's tide and the day's ring are read from the grain itself.",
             "Round your widgets" to "In Tronco and Stagione the grain settles round Cerniera's widgets when a page comes to rest, and flows home on a page without them. The day's rings keep their width and the year's rays their length. It needs Live mode in Fold Widgets.",
+            "Under the cloud" to "The sun and moon wear the cloud that is really over you: a thin veil softens them, an overcast greys them and all but hides the planets, and they lift when it clears. While Solco is on screen it asks Open-Meteo at most every 20 minutes, sending only your place to about a kilometre.",
             "Nothing moves at rest" to "Frames are drawn only when a fold, a finger, a page, the minute, the battery, the weather or a step moves something.",
         )
     }

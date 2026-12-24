@@ -50,8 +50,55 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
     private var sparks: List<FloatArray> = emptyList()
     private var finish = Finish.VISCONTI
     private val painter = ScenePainter()
+    // Velatura: the disc as it was while the glaze glides, the sky it hangs in, and the cloud it is under
+    private var was: Bitmap? = null
+    private var glazeAt = 0L
+    private var sky: SkyState? = null
+    private var veil = 0f
+    private var wasVeil = 0f
+    private var showing = 0
 
     init { roundClip(22f) }
+
+    /** Lays the glaze to [to] over 2.4 s. [under]: the sky to hang the disc in, null for none. */
+    private fun glaze(to: Float, under: SkyState?) {
+        val s = scene ?: return
+        if (was !== disc) was?.recycle()
+        was = disc
+        wasVeil = veil
+        veil = to
+        if (under != null) dpos = s.disc(under)
+        disc = under?.let { DiscPainter.paint(finish, it, Prefs.luna(context), dpos[2], s.dp, tint = true, veil = to) }
+        glazeAt = SystemClock.uptimeMillis()
+        invalidate()
+    }
+
+    /** The real sky's cloud, gliding there if it has changed. */
+    fun cloud() {
+        val now = Velatura.veil(context)
+        if (showing == 0 && kotlin.math.abs(now - veil) >= .02f) glaze(now, sky?.takeIf { it.shown })
+    }
+
+    /**
+     * Show me: the cloud comes over and lifts again (on an overcast day it clears, then closes). With the moon
+     * down there is no disc to veil, so the noon sun stands in and leaves with the cloud.
+     */
+    fun showCloud() {
+        val turn = ++showing
+        val real = sky?.takeIf { it.shown }
+        fun at(ms: Long, f: () -> Unit) = postDelayed({ if (showing == turn) f() }, ms)
+        fun end() { showing = 0 }
+        if (real != null) {
+            glaze(if (Velatura.veil(context) > .5f) 0f else 1f, real)
+            at(SHOW_TURN) { glaze(Velatura.veil(context), real) }
+        } else {
+            val noon = SkyState(true, .5f, 0f, 720)
+            glaze(0f, noon)
+            at(SHOW_CLOUD / 3) { glaze(1f, noon) }
+            at(SHOW_CLOUD * 2 / 3) { glaze(Velatura.veil(context), null) }
+        }
+        at(SHOW_CLOUD) { end() }
+    }
 
     /**
      * Called once, the next time the grain comes to rest after a Show me (12 Dec 2026), so Settings can
@@ -77,7 +124,7 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         finish = Prefs.shownFinish(context)
         val dp = resources.displayMetrics.density
         val (lvl, chg) = Power.read(context)
-        val sky = Sky.now(Prefs.notturno(context), Notturno.previewAt)
+        val sky = Sky.now(Prefs.notturno(context), Notturno.previewAt).also { this.sky = it }
         val rg = if (style == Style.TRONCO) Growth.rings(context) else FloatArray(0)
         val s = Scene(width, height, dp, style, rg, level = lvl, charging = chg, rotation = rotation,
             ringHours = if (style == Style.TRONCO) Growth.hours(context, rg.size) else emptyArray(),
@@ -90,13 +137,15 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
             walkNow = if (style == Style.ORMA && Steps.count(context) == 0) Steps.SAMPLE_NOW else Steps.nowMinute(),
             walkDay = java.time.LocalDate.now().toEpochDay(),
             gusts = if (style == Style.ORMA) (if (Steps.count(context) == 0) Gusts.sample() else Gusts.today(context)) else FloatArray(0))
-        // Deserto and Orma: a fresh reading if one is due, then the wind as it is now
-        if (style.readsWeather && Weather.due(context)) Weather.fetch(context) { post { if (Prefs.shownStyle(context).readsWeather) rebuild() } }
-        back?.recycle(); disc?.recycle(); spark?.recycle()
+        // A fresh reading if one is due: Deserto and Orma are laid again for the wind; on any style the cloud glides over
+        if (Weather.wanted(context, style) && Weather.due(context)) Weather.fetch(context) { post { if (Prefs.shownStyle(context).readsWeather) rebuild() else cloud() } }
+        back?.recycle(); disc?.recycle(); spark?.recycle(); was?.recycle()
+        was = null; glazeAt = 0L; showing = 0
+        veil = Velatura.veil(context)
         Copertina.read(context)
         back = Backdrop.paint(s, finish)
         dpos = s.disc(sky)
-        disc = if (sky.shown) DiscPainter.paint(finish, sky, Prefs.luna(context), dpos[2], dp, tint = true) else null
+        disc = if (sky.shown) DiscPainter.paint(finish, sky, Prefs.luna(context), dpos[2], dp, tint = true, veil = veil) else null
         sparks = sky.sparks.map { s.spark(it, sky) }
         spark = if (sparks.isNotEmpty()) SparkPainter.paint(finish) else null
         scene = s
@@ -124,8 +173,12 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         val s = scene ?: return
         val b = back ?: return
         val moving = s.step(SystemClock.uptimeMillis())
-        painter.draw(canvas, s, finish, b, disc, dpos[0], dpos[1], max(1f, s.dp * 1.05f), sparks, spark, tint = true)
-        if (moving) postInvalidateOnAnimation()
+        val gone = SystemClock.uptimeMillis() - glazeAt
+        val gliding = glazeAt > 0L && gone < Velatura.GLIDE
+        val k = if (gliding) VelaturaRules.ease(gone.toFloat() / Velatura.GLIDE) else 1f
+        painter.draw(canvas, s, finish, b, disc, dpos[0], dpos[1], max(1f, s.dp * 1.05f), sparks, spark, tint = true,
+            was = was, k = k, seen = VelaturaRules.spark(wasVeil) * (1f - k) + VelaturaRules.spark(veil) * k)
+        if (moving || gliding) postInvalidateOnAnimation()
         else whenStill?.let { f -> whenStill = null; post { f() } }
     }
 
@@ -140,6 +193,10 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         return true
     }
 }
+
+/** Show me the cloud: how long it stays before it turns, and the whole of it. */
+private const val SHOW_TURN = 3400L
+const val SHOW_CLOUD = 7600L
 
 /** A choice shown as a painted picture of itself, the chosen one ringed in champagne. */
 class PictureTile(

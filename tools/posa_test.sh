@@ -109,6 +109,24 @@ adb shell wm size 2520x1080; sleep 5; adb shell input keyevent KEYCODE_HOME; sle
 pages Tronco cover-turned "music|$MU|48|41|346|214;agenda|$AG|652|41|250|247" "weather|$WE|67|41|250|247"
 wear ORBITA VISCONTI; mark; cmd --es cmd place --es spec "weather|$WE|67|41|250|247"; nudge; sleep 5
 adb logcat -d -s Solco:I | grep -q "settles round" && fail "Orbita settled; only Tronco and Stagione should" || say "ok: Orbita is left as it was"
+# Velatura (24 Dec 2026), in the wallpaper itself: under an overcast, the glaze is turned off in Settings and the
+# disc must be seen gliding clear on the way home, then gliding back under the cloud when it is turned on again
+adb shell wm size 1080x2520; sleep 3
+wear ORBITA VISCONTI "<boolean name=\"notturno\" value=\"false\" /><string name=\"wx\">0:0:3:100:3:250:$(date +%s):0</string>"; cmd --es cmd clear; nudge; sleep 3; shot velatura-overcast
+flip() { # what it should say, name
+  adb shell am start -W -n $S/.SettingsActivity >/dev/null; sleep 5
+  local b=""; for i in $(seq 1 14); do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    b=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep 'text="Velatura"' | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
+    # Well clear of the foot, so the tap lands on the switch and not on the gesture bar (24 Dec: it missed there)
+    [ -n "$b" ] && [ "$(echo $b | cut -d' ' -f4)" -lt 2150 ] && break; adb shell input swipe 8 1800 8 1300 400; sleep 1; done
+  [ -z "$b" ] && { fail "no Velatura in Solco's settings"; return; }
+  set -- "$1" "$2" $b; adb shell input tap 940 $(( ($4 + $6) / 2 + 40 )); sleep 1; shot "velatura-$2-setting"
+  mark; adb shell input keyevent KEYCODE_HOME
+  for i in 1 2 3 4 5; do shot "velatura-$2-$i"; done; sleep 3; shot "velatura-$2-rest"
+  adb logcat -d -s Solco:I | grep "Velatura: cloud $1" | tee -a posa.txt | grep -q . && say "ok: Velatura glides, $2" || fail "Velatura did not glide, $2"
+}
+flip "100% to 0%" lifts; flip "0% to 100%" closes
 # The setting, as it reads with Live mode on and off
 adb shell wm size 1080x2520; sleep 3; wear TRONCO CARBONIO
 adb shell am start -W -n $S/.SettingsActivity >/dev/null; sleep 6
