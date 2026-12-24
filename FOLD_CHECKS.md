@@ -4,24 +4,24 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Indole: each style's own fold
 
-- [ ] Stagione: the year opens like a fan, January to December, and closes the other way <!-- giro: main -->
-- [ ] Deserto: the crest sheds a slip of sand that runs down the face and stops <!-- giro: main -->
-- [ ] Tronco: the rings swell from the core to the bark, and draw in on closing <!-- giro: main -->
-- [ ] Orma: the day's walk is pressed again, print by print <!-- giro: main -->
-- [ ] Sentiero: the rake passes outwards and goes round the day's paths <!-- giro: main -->
+- [x] Stagione: the year opens like a fan, January to December, and closes the other way <!-- giro: main -->
+- [x] Deserto: the crest sheds a slip of sand that runs down the face and stops <!-- giro: main -->
+- [x] Tronco: the rings swell from the core to the bark, and draw in on closing <!-- giro: main -->
+- [x] Orma: the day's walk is pressed again, print by print <!-- giro: main -->
+- [x] Sentiero: the rake passes outwards and goes round the day's paths <!-- giro: main -->
 
 ## Posa: the grain round your widgets
 
-- [ ] Tronco: swipe to a page with Cerniera widgets, and the rings rise past each one and settle with no dark edge <!-- giro: cover -->
+- [x] Tronco: swipe to a page with Cerniera widgets, and the rings rise past each one and settle with no dark edge <!-- giro: cover -->
 - [ ] Stagione: the rays part round each widget and close by their tips <!-- giro: main -->
-- [ ] The wait after a swipe feels natural, not late
-- [ ] A widget stack turning every 8 seconds never stirs the grain
-- [ ] Opening and closing the app drawer doesn't set the grain moving in a way that distracts
-- [ ] Through a glass finish, the grain inside a widget meets the grain outside it
-- [ ] After unlocking, the grain settles once and stays still
+- [x] The wait after a swipe feels natural, not late
+- [x] A widget stack turning every 8 seconds never stirs the grain
+- [x] Opening and closing the app drawer doesn't set the grain moving in a way that distracts
+- [x] Through a glass finish, the grain inside a widget meets the grain outside it
+- [x] After unlocking, the grain settles once and stays still
 - [ ] Unfolding: the style's own fold plays first, then the grain settles round the main screen's widgets <!-- giro: main -->
 - [ ] Both screens turned: the grain settles round the widgets where they now sit <!-- giro: turned -->
-- [ ] After a day of use, Solco's share of the battery is no higher than you're happy with
+- [x] After a day of use, Solco's share of the battery is no higher than you're happy with
 
 ## Alba and Turno
 
@@ -29,7 +29,7 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## The sky
 
-- [ ] The low winter sun still reads well, and doesn't look lost at the edge
+- [x] The low winter sun still reads well, and doesn't look lost at the edge
 - [x] A night with no moon feels right rather than empty <!-- giro: dark -->
 - [ ] The planets read as planets, not as stray grain <!-- giro: dark -->
 - [ ] With the phone turned, the moon's tilt looks right <!-- giro: turned, dark -->
