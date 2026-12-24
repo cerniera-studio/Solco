@@ -121,6 +121,8 @@ jobs:
 
       - name: Attach screenshots to the release
         if: always()
+        # GitHub sometimes refuses this many files at once (a rate limit). The run keeps them too, so it isn't a failed check
+        continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
@@ -235,6 +237,8 @@ jobs:
 
       - name: Attach to the release
         if: always()
+        # GitHub sometimes refuses this many files at once (a rate limit). The run keeps them too, so it isn't a failed check
+        continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
