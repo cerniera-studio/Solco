@@ -335,12 +335,13 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
     }
 
     // ---- Velatura: the glaze over the sun and moon (24 Dec 2026) ----
-    /** The cloud the disc is painted under, and which disc it is (the finish, sun or moon); null when none is drawn. */
+    /** The cloud the disc is painted under, and which disc it is (the finish, sun or moon, and whether it is up); null before the first. */
     private var discVeil = 0f
-    private var discOf: Pair<Finish, Boolean>? = null
+    private var discOf: Triple<Finish, Boolean, Boolean>? = null
     /** When the glaze set out to change (0 at rest), and the size of the disc it left. */
     private var glazeAt = 0L
     private var wasSize = 0
+    private var wasVeil = 0f
 
     private fun paintSky() {
         val s = scene ?: return
@@ -356,10 +357,11 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         val v = Velatura.veil(ctx)
         // Velatura: the cloud has thickened or thinned over the same sun or moon, in sight: the disc as it was
         // is kept, and the glaze glides from it to the new one
-        val of = if (shown) finish to sky.day else null
-        if (visible && of != null && of == discOf && kotlin.math.abs(v - discVeil) >= .02f) {
+        val of = Triple(finish, sky.day, shown)
+        if (visible && of == discOf && kotlin.math.abs(v - discVeil) >= .02f) {
             val t = tex[1]; tex[1] = tex[4]; tex[4] = t
             wasSize = discSize
+            wasVeil = discVeil
             glazeAt = SystemClock.uptimeMillis()
             Log.i(TAG, "Velatura: cloud ${(discVeil * 100).roundToInt()}% to ${(v * 100).roundToInt()}% over the ${if (sky.day) "sun" else "moon"}")
             discVeil = v
@@ -463,7 +465,10 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         if (glazeAt > 0L && !gliding) { glazeAt = 0L; stillDue = true }   // the family's glass sees the sky as it now is
         if (shown && gliding) drawGlaze(VelaturaRules.ease((now - glazeAt).toFloat() / Velatura.GLIDE), up)
         else if (shown) { val half = discSize / 2f; drawQuad(tex[1], disc[0] - half, disc[1] - half, disc[0] + half, disc[1] + half, up) }
-        for (p in sparks) { val hw = p[2] / 2f; drawQuad(tex[3], p[0] - hw, p[1] - hw, p[0] + hw, p[1] + hw, up) }
+        // The planets fade under the same cloud, over the same glide
+        val clear = VelaturaRules.spark(discVeil)
+        val seen = if (!gliding) clear else VelaturaRules.spark(wasVeil).let { it + (clear - it) * VelaturaRules.ease((now - glazeAt).toFloat() / Velatura.GLIDE) }
+        for (p in sparks) { val hw = p[2] / 2f; drawQuad(tex[3], p[0] - hw, p[1] - hw, p[0] + hw, p[1] + hw, up * seen) }
 
         // A still for the family's glass (27 Nov 2026): after a build, then now and then; never while locked
         if (!locked && !preview && !dirtyBuild && !building && !s.rising && !s.folding && !s.posing && !gliding) {

@@ -175,12 +175,13 @@ class ScenePainter {
     private val cnt = IntArray(6)
     private val paint = Paint().apply { strokeCap = Paint.Cap.SQUARE }
     private val veilPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val sparkPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     /** Adds, so the two discs' shares always make one whole disc. */
     private val glazePaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.ADD) }
 
     fun draw(cv: Canvas, s: Scene, f: Finish, back: Bitmap, disc: Bitmap?, dx: Float, dy: Float, dot: Float,
              sparks: List<FloatArray> = emptyList(), spark: Bitmap? = null, tint: Boolean = false,
-             was: Bitmap? = null, k: Float = 1f) {
+             was: Bitmap? = null, k: Float = 1f, seen: Float = 1f) {
         // Alba: while the grain rises, the grooves and the sun come up from the bare ground
         val up = s.risen
         val veil = if (up < 1f) veilPaint.apply { alpha = (up * 255).toInt() } else null
@@ -209,9 +210,11 @@ class ScenePainter {
             disc?.let { glazePaint.alpha = 255 - ((1f - k) * 255).toInt(); cv.drawBitmap(it, dx - it.width / 2f, dy - it.height / 2f, glazePaint) }
             cv.restoreToCount(layer)
         } else if (disc != null) cv.drawBitmap(disc, dx - disc.width / 2f, dy - disc.height / 2f, veil)
+        // [seen]: how much of the planets' light comes through the cloud
         if (spark != null) for (p in sparks) {
             val hw = p[2] / 2f
-            cv.drawBitmap(spark, null, RectF(p[0] - hw, p[1] - hw, p[0] + hw, p[1] + hw), veil)
+            sparkPaint.alpha = (up.coerceIn(0f, 1f) * seen * 255).toInt()
+            cv.drawBitmap(spark, null, RectF(p[0] - hw, p[1] - hw, p[0] + hw, p[1] + hw), sparkPaint)
         }
     }
 }

@@ -45,6 +45,12 @@ class VelaturaTest {
         }
     }
 
+    @Test fun planetsFadeWithTheCloud() {
+        assertEquals(1f, VelaturaRules.spark(0f), 0f)
+        assertTrue(VelaturaRules.spark(.5f) in .4f..(.7f))
+        assertTrue(VelaturaRules.spark(1f) in .01f..(.1f))
+    }
+
     @Test fun softerUnderThickerCloud() {
         assertEquals(0f, VelaturaRules.soft(VelaturaRules.ease(0f)), 0f)
         assertTrue(VelaturaRules.soft(VelaturaRules.ease(1f)) > VelaturaRules.soft(VelaturaRules.ease(.5f)))

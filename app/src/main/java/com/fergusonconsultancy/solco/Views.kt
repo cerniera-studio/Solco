@@ -55,6 +55,7 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
     private var glazeAt = 0L
     private var sky: SkyState? = null
     private var veil = 0f
+    private var wasVeil = 0f
     private var showing = 0
 
     init { roundClip(22f) }
@@ -64,6 +65,7 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         val s = scene ?: return
         if (was !== disc) was?.recycle()
         was = disc
+        wasVeil = veil
         veil = to
         if (under != null) dpos = s.disc(under)
         disc = under?.let { DiscPainter.paint(finish, it, Prefs.luna(context), dpos[2], s.dp, tint = true, veil = to) }
@@ -93,7 +95,7 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
             val noon = SkyState(true, .5f, 0f, 720)
             glaze(0f, noon)
             at(SHOW_CLOUD / 3) { glaze(1f, noon) }
-            at(SHOW_CLOUD * 2 / 3) { glaze(1f, null) }
+            at(SHOW_CLOUD * 2 / 3) { glaze(Velatura.veil(context), null) }
         }
         at(SHOW_CLOUD) { end() }
     }
@@ -173,8 +175,9 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         val moving = s.step(SystemClock.uptimeMillis())
         val gone = SystemClock.uptimeMillis() - glazeAt
         val gliding = glazeAt > 0L && gone < Velatura.GLIDE
+        val k = if (gliding) VelaturaRules.ease(gone.toFloat() / Velatura.GLIDE) else 1f
         painter.draw(canvas, s, finish, b, disc, dpos[0], dpos[1], max(1f, s.dp * 1.05f), sparks, spark, tint = true,
-            was = was, k = if (gliding) VelaturaRules.ease(gone.toFloat() / Velatura.GLIDE) else 1f)
+            was = was, k = k, seen = VelaturaRules.spark(wasVeil) * (1f - k) + VelaturaRules.spark(veil) * k)
         if (moving || gliding) postInvalidateOnAnimation()
         else whenStill?.let { f -> whenStill = null; post { f() } }
     }

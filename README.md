@@ -38,7 +38,7 @@ The places come from Fold Widgets' Live mode (content://com.fergusonconsultancy.
 ## In every style
 
 - **The disc** is the sun by day and the moon by night, riding a ring round the hinge: low at dawn and dusk, highest at noon. Cooler and brighter by day, warmer and dimmer at night.
-- **Velatura** (on by default): on every style the sun and moon dim, grey and soften under the real cloud, as Cielo's sun does, and lift again when the sky clears, gliding there if you are looking. Settings → Sky → Show me the cloud plays it on any day. The cloud is read with the wind below.
+- **Velatura** (on by default): on every style the sun and moon dim, grey and soften under the real cloud, as Cielo's sun does, Notturno's planets fade with them, and all lift again when the sky clears, gliding there if you are looking. Settings → Sky → Show me the cloud plays it on any day. The cloud is read with the wind below.
 - **True moon phase** (on by default): at night the disc shows tonight's moon.
 - **The fold** (Indole, 17 Dec 2026): each style answers the hinge in its own way. Orbita's grain swirls along its rings and Marea keeps that swirl. Stagione's year opens like a fan, ray after ray; Deserto's crest sheds a slip of sand down the face; Tronco's rings swell in turn from the core to the bark (and draw in on closing); Orma replays the day's walk, print by print; Sentiero's gravel is raked again, round the day's paths. Opening and closing run opposite ways, and a fast fold is quicker and bolder. Each comes to rest exactly as the wallpaper was, and nothing runs after.
 - **Concentrato** (on by default): a fast fold leaves the bands emptier for a moment, read from the hinge sensor.

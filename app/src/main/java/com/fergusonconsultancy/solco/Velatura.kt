@@ -11,6 +11,7 @@ import com.cerniera.kit.px
 /**
  * Velatura (24 Dec 2026): a glaze, a thin veil of colour laid over a painting. The sun and moon on every
  * style dim and soften under the real cloud, as Cielo's own sun does, and lift again when the sky clears.
+ * Notturno's planets fade with them (Mechack's yes, the same day).
  *
  * The cloud is the share of the sky covered, 0 to 1, from the reading [Weather] keeps for the sky's place:
  * measured while it is under an hour and a half old (Cielo's own limit), then the forecast for the hour on
@@ -65,6 +66,9 @@ object VelaturaRules {
 
     /** Light the cloud scatters round the disc: strongest through thin cloud, faint and even under thick. */
     fun halo(e: Float, day: Boolean) = if (e <= 0f) 0f else (if (day) .96f else .70f) * e * (1f - e) + (if (day) .10f else .07f) * e
+
+    /** A planet's light through the cloud: a point has no rim to soften, so it only fades, almost out under an overcast. */
+    fun spark(veil: Float) = 1f - .92f * ease(veil)
 
     /** The disc's colour under the glaze: most of its warmth goes to grey, then it sinks towards the finish's own ground. */
     fun glaze(col: Int, ground: Int, e: Float, day: Boolean): Int {
