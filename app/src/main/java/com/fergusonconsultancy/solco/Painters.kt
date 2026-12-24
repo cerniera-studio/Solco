@@ -13,6 +13,8 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -50,8 +52,10 @@ object DiscPainter {
     /**
      * [veil]: Velatura, the real cloud over the disc, 0 clear to 1 overcast. The colour greys and sinks towards
      * the ground, the rim softens, the speckle and highlight go, and the cloud holds a halo of its light.
+     * [sand]: where the style's grain runs under the disc, cloud turns the disc itself to grain instead: no blur and
+     * no halo, only grains that lie packed within and scatter at the rim, on the ground they have cleared.
      */
-    fun paint(f: Finish, sky: SkyState, luna: Boolean, rad: Float, dp: Float, tint: Boolean = false, veil: Float = 0f): Bitmap {
+    fun paint(f: Finish, sky: SkyState, luna: Boolean, rad: Float, dp: Float, tint: Boolean = false, veil: Float = 0f, sand: Boolean = false): Bitmap {
         val e = VelaturaRules.ease(veil)
         val soft = rad * VelaturaRules.soft(e)
         // Copertina: a lens of the sleeve's colour round the disc, out to 1.7 radii (the picture grows to hold it;
@@ -59,7 +63,9 @@ object DiscPainter {
         val glow = if (tint) Copertina.glow() else null
         val lens = 1.7f
         val reach = max(if (glow != null) lens else 1f, if (e > 0f) 1.9f else 1f)
-        val s = ceil(rad * 2 * reach + 4).toInt().coerceAtLeast(4)
+        // Grain sits on the same whole pixels as the wallpaper's own, so its picture is a whole, even number of them
+        val cell = max(1, (dp * 1.05f).roundToInt())
+        val s = ceil(rad * 2 * reach + 4).toInt().coerceAtLeast(4).let { if (sand) (it + 2 * cell - 1) / (2 * cell) * (2 * cell) else it }
         val b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
         val g = Canvas(b)
         val k = s / 2f
@@ -76,7 +82,8 @@ object DiscPainter {
         }
         val own = VelaturaRules.glaze(if (sky.day) f.discDay else f.discNight, f.ground, e, sky.day)
         val col = if (tint) Copertina.disc(own, sky.day) else own
-        if (e > 0f) {
+        val grained = sand && e > 0f
+        if (e > 0f && !grained) {
             // The light the cloud scatters, falling away softly from the rim
             val a = VelaturaRules.halo(e, sky.day) * if (sky.day || !luna) 1f else (.3f + .7f * (1f - cos(2 * PI * sky.phase).toFloat()) / 2f)
             val R = rad * 1.85f
@@ -85,36 +92,14 @@ object DiscPainter {
             val cols = IntArray(8) { withAlpha(col, a * (if (it == 0) 1f else (1f - (it - 1) / 6f).pow(2.2f))) }
             g.drawCircle(k, k, R, Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply { shader = RadialGradient(k, k, R, cols, stops, Shader.TileMode.CLAMP) })
         }
-        val dim = if (sky.day) 1f else .82f
+        val grains = if (grained) Sand(sky, luna, rad, soft, s, cell, e, col, f.ground) else null
+        grains?.under(g)
+        val film = if (grained) VelaturaRules.film(e) else 1f
+        val dim = (if (sky.day) 1f else .82f) * film
         val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         if (soft > .5f) fill.maskFilter = BlurMaskFilter(soft, BlurMaskFilter.Blur.NORMAL)
-        val circle = RectF(k - rad, k - rad, k + rad, k + rad)
-        if (!sky.day && luna) {
-            // The unlit limb, then the lit part bounded by the terminator, a half ellipse
-            fill.color = withAlpha(col, .13f)
-            g.drawCircle(k, k, rad, fill)
-            val p = sky.phase
-            // Notturno: turn the lit side to face the way it really does tonight (drawn lit right when waxing, left when waning)
-            g.save()
-            if (!sky.limb.isNaN()) g.rotate(sky.limb - if (p < .5f) 90f else 270f, k, k)
-            val rx = max(.01f, rad * abs(cos(2 * PI * p)).toFloat())
-            val ell = RectF(k - rx, k - rad, k + rx, k + rad)
-            val path = Path()
-            if (p < .5f) {
-                path.arcTo(circle, -90f, 180f, true)
-                if (p < .25f) path.arcTo(ell, 90f, -180f) else path.arcTo(ell, 90f, 180f)
-            } else {
-                path.arcTo(circle, 90f, 180f, true)
-                if (p > .75f) path.arcTo(ell, 270f, -180f) else path.arcTo(ell, -90f, 180f)
-            }
-            path.close()
-            fill.color = withAlpha(col, dim)
-            g.drawPath(path, fill)
-            g.restore()
-        } else {
-            fill.color = withAlpha(col, dim)
-            g.drawCircle(k, k, rad, fill)
-        }
+        shape(g, sky, luna, k, rad, col, dim, .13f * film, fill)
+        grains?.over(g)
         g.save()
         g.clipPath(Path().apply { addCircle(k, k, max(1f, rad - soft), Path.Direction.CW) })
         val rng = Rng(101)
@@ -144,6 +129,85 @@ object DiscPainter {
             style = Paint.Style.STROKE; strokeWidth = max(1f, 1.4f * dp); color = withAlpha(glow, (if (sky.day) .55f else .32f) * Copertina.amount * (1f - e))
         })
         return b
+    }
+
+    /** The lit shape: the whole sun, or the moon's phase over its unlit limb. */
+    private fun shape(g: Canvas, sky: SkyState, luna: Boolean, k: Float, rad: Float, col: Int, dim: Float, limb: Float, fill: Paint) {
+        val circle = RectF(k - rad, k - rad, k + rad, k + rad)
+        if (!sky.day && luna) {
+            // The unlit limb, then the lit part bounded by the terminator, a half ellipse
+            fill.color = withAlpha(col, limb)
+            g.drawCircle(k, k, rad, fill)
+            val p = sky.phase
+            // Notturno: turn the lit side to face the way it really does tonight (drawn lit right when waxing, left when waning)
+            g.save()
+            if (!sky.limb.isNaN()) g.rotate(sky.limb - if (p < .5f) 90f else 270f, k, k)
+            val rx = max(.01f, rad * abs(cos(2 * PI * p)).toFloat())
+            val ell = RectF(k - rx, k - rad, k + rx, k + rad)
+            val path = Path()
+            if (p < .5f) {
+                path.arcTo(circle, -90f, 180f, true)
+                if (p < .25f) path.arcTo(ell, 90f, -180f) else path.arcTo(ell, 90f, 180f)
+            } else {
+                path.arcTo(circle, 90f, 180f, true)
+                if (p > .75f) path.arcTo(ell, 270f, -180f) else path.arcTo(ell, -90f, 180f)
+            }
+            path.close()
+            fill.color = withAlpha(col, dim)
+            g.drawPath(path, fill)
+            g.restore()
+        } else {
+            fill.color = withAlpha(col, dim)
+            g.drawCircle(k, k, rad, fill)
+        }
+    }
+
+    /**
+     * Velatura's grain: one pixel for each grain's place, drawn up to the wallpaper's grain size. [under] clears the
+     * style's grain with the ground's own colour, grain by grain, so there is no edge; [over] lays the disc's grain.
+     * The places are the same at every thickness of cloud, so a glide adds and takes grains and never reshuffles them.
+     */
+    private class Sand(sky: SkyState, luna: Boolean, rad: Float, soft: Float, private val s: Int, cell: Int, e: Float, col: Int, ground: Int) {
+        private val n = s / cell
+        private val lower = IntArray(n * n)
+        private val upper = IntArray(n * n)
+        private val plain = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
+        private val all = RectF(0f, 0f, s.toFloat(), s.toFloat())
+
+        init {
+            // The disc's light at each place, its rim softened by the cloud
+            val map = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
+            val r = rad / cell
+            shape(Canvas(map), sky, luna, n / 2f, r, 0xFFFFFF, 1f, .13f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                if (soft / cell > .5f) maskFilter = BlurMaskFilter(soft / cell, BlurMaskFilter.Blur.NORMAL)
+            })
+            val px = IntArray(n * n)
+            map.getPixels(px, 0, n, 0, 0, n, n); map.recycle()
+            val rng = Rng(103)
+            val bright = VelaturaRules.lit(e, sky.day)
+            for (j in 0 until n) for (i in 0 until n) {
+                val a = rng.next(); val b = rng.next(); val t = rng.next()
+                val k = (px[j * n + i] ushr 24) / 255f
+                if (k <= 0f) continue
+                if (a < VelaturaRules.clears(k, e)) lower[j * n + i] = ground or 0xFF000000.toInt()
+                if (b < VelaturaRules.sand(k, e)) {
+                    // Lit from the upper left, as the smooth disc's highlight is, each grain a little lighter or darker
+                    val far = (hypot(i + .5f - n / 2f + .35f * r, j + .5f - n / 2f + .4f * r) / (1.5f * r)).coerceIn(0f, 1f)
+                    val v = (1f - e) + e * bright * (.62f + .38f * t) * (1f - .28f * far)
+                    fun ch(sh: Int) = (((col shr sh) and 0xFF) * v + .5f).toInt().coerceIn(0, 255)
+                    upper[j * n + i] = (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+                }
+            }
+        }
+
+        private fun lay(g: Canvas, px: IntArray) {
+            val b = Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888)
+            g.drawBitmap(b, null, all, plain)
+            b.recycle()
+        }
+
+        fun under(g: Canvas) = lay(g, lower)
+        fun over(g: Canvas) = lay(g, upper)
     }
 }
 

@@ -242,6 +242,18 @@ for cl in 0 50 100; do
   adb shell am start -W -n $PKG/.SettingsActivity --es night 2026-11-19T23:30:00Z >/dev/null; sleep 7
   adb exec-out screencap -p > shot-velatura-night-$cl.png
 done
+# The disc made of grain (24 Dec 2026), on the five styles whose grain runs beneath it: the wallpaper itself under half
+# cloud and overcast on the cover, overcast on the main screen, and the noon sun in Settings
+REC="<string name=\"growth_start\">$(date -d '-20 days' +%F)</string><string name=\"trail_c\">$TRAIL</string><long name=\"steps_day\" value=\"$STEPDAY\" /><string name=\"steps_min\">$STEPMIN</string>"
+adb shell dumpsys battery set level 55
+for st in MAREA TRONCO SENTIERO ORMA STAGIONE; do
+  for cl in 50 100; do prefs "<string name=\"style\">$st</string><string name=\"finish\">CARBONIO</string>$REC$(wx $cl)"; shoot "shot-sand-$st-$cl.png"; done
+  adb shell am start -W -n $PKG/.SettingsActivity --es night 2026-12-24T12:00:00Z >/dev/null; sleep 6; adb exec-out screencap -p > shot-sand-$st-sun.png
+  adb shell input keyevent KEYCODE_HOME
+done
+adb shell wm size 2256x2504; sleep 2
+for st in MAREA TRONCO SENTIERO ORMA STAGIONE; do prefs "<string name=\"style\">$st</string><string name=\"finish\">VISCONTI</string>$REC$(wx 100)"; shoot "shot-sand-$st-main.png"; done
+adb shell dumpsys battery reset; adb shell wm size 1080x2520; sleep 2
 prefs "<string name=\"style\">ORBITA</string><string name=\"finish\">VISCONTI</string>$(wx 0)"
 adb shell am start -W -n $PKG/.SettingsActivity --es night 2026-11-19T23:30:00Z >/dev/null; sleep 6
 xy=""; for i in 1 2 3 4 5 6 7 8 9 10; do xy=$(find_text "Show me the cloud"); [ -n "$xy" ] && break; adb shell input swipe 8 1890 8 1000 300; sleep 1; done

@@ -51,6 +51,21 @@ class VelaturaTest {
         assertTrue(VelaturaRules.spark(1f) in .01f..(.1f))
     }
 
+    @Test fun theDiscOfGrain() {
+        assertEquals(5, Style.values().count { it.sandDisc })
+        for (i in 1..10) {
+            val e = VelaturaRules.ease(i / 10f)
+            // Nothing of the style's grain is left to show through the middle once the smooth disc starts to go
+            if (i >= 4) assertEquals(1f, VelaturaRules.clears(1f, e), 0f)
+            assertTrue(VelaturaRules.sand(1f, e) + VelaturaRules.film(e) > .7f)
+            assertEquals(0f, VelaturaRules.sand(0f, e), 0f)
+        }
+        assertEquals(1f, VelaturaRules.film(0f), 0f)
+        assertEquals(0f, VelaturaRules.film(1f), 0f)
+        // The rim scatters: fewer grains the further out
+        assertTrue(VelaturaRules.sand(.3f, 1f) < VelaturaRules.sand(.6f, 1f))
+    }
+
     @Test fun softerUnderThickerCloud() {
         assertEquals(0f, VelaturaRules.soft(VelaturaRules.ease(0f)), 0f)
         assertTrue(VelaturaRules.soft(VelaturaRules.ease(1f)) > VelaturaRules.soft(VelaturaRules.ease(.5f)))

@@ -67,6 +67,21 @@ object VelaturaRules {
     /** Light the cloud scatters round the disc: strongest through thin cloud, faint and even under thick. */
     fun halo(e: Float, day: Boolean) = if (e <= 0f) 0f else (if (day) .96f else .70f) * e * (1f - e) + (if (day) .10f else .07f) * e
 
+    // The disc made of grain (Style.sandDisc). [k] is how much of the disc lies at a spot, its rim already softened.
+    private fun step(a: Float, b: Float, x: Float) = ease((x - a) / (b - a))
+
+    /** The share of the style's own grain that gives way to the disc: all of it within, from the first thin cloud. */
+    fun clears(k: Float, e: Float) = step(.05f, .6f, k) * (5f * e).coerceAtMost(1f)
+
+    /** The share of spots that hold a grain of the disc's own: packed within, scattered at the rim. */
+    fun sand(k: Float, e: Float) = .8f * ease(k) * (1.6f * e).coerceAtMost(1f)
+
+    /** What is left of the smooth disc behind its grain: all of it under a clear sky, none under an overcast. */
+    fun film(e: Float) = 1f - e
+
+    /** The grains are lit a little brighter than the smooth disc, since black shows between them. */
+    fun lit(e: Float, day: Boolean) = 1f + (if (day) .42f else .55f) * e
+
     /** A planet's light through the cloud: a point has no rim to soften, so it only fades, almost out under an overcast. */
     fun spark(veil: Float) = 1f - .92f * ease(veil)
 
