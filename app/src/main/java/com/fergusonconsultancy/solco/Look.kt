@@ -51,6 +51,12 @@ enum class Style(val title: String, val note: String) {
     STAGIONE("Stagione", "One ray for each day of the year, fanned from the hinge, as long as that day's daylight here. Days gone are dense, days to come faint; today's ray fills in the accent as the daylight passes, from sunrise to sunset. Folding opens the year like a fan, ray after ray from the first."),
     TRONCO("Tronco", "One ring a day, as wide as that day’s unfolded use. Across each ring runs its day from midnight to midnight: the grain is dense in the hours the phone was open and pale in the quiet ones, and a fine line closes the ring. The trunk begins as a core on the day you set it. Unfolding sends a swell of growth from the core to the bark, the newest ring swelling most; folding draws the rings in.");
 
+    /**
+     * Styles whose grain runs right under the sun and moon. There a blurred disc read as a medical scan (Mechack,
+     * 24 Dec 2026), so under cloud theirs is made of grain. In Orbita and Deserto the disc hangs in open black and keeps its glow.
+     */
+    val sandDisc: Boolean get() = this != ORBITA && this != DESERTO
+
     /** Styles that read the weather outside: the wind for Deserto's plume and Orma's prints. */
     val readsWeather: Boolean get() = this == DESERTO || this == ORMA
 }

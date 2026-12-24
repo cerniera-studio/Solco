@@ -353,6 +353,8 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         // Orma: the prints are lit from the other side once the sun passes noon
         if (s.style == Style.ORMA && (sky.minutes < 720) != s.litMorning) dirtyBuild = true
         disc = s.disc(sky)
+        // A disc of grain lies on whole pixels, so its grains are as sharp as the rest
+        if (s.style.sandDisc) { disc[0] = disc[0].roundToInt().toFloat(); disc[1] = disc[1].roundToInt().toFloat() }
         shown = sky.shown
         val v = Velatura.veil(ctx)
         // Velatura: the cloud has thickened or thinned over the same sun or moon, in sight: the disc as it was
@@ -367,7 +369,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
             discVeil = v
         } else if (of != discOf || glazeAt == 0L) { glazeAt = 0L; discVeil = v }
         discOf = of
-        val bmp = DiscPainter.paint(finish, sky, Prefs.luna(ctx), disc[2], s.dp, tint = true, veil = discVeil)
+        val bmp = DiscPainter.paint(finish, sky, Prefs.luna(ctx), disc[2], s.dp, tint = true, veil = discVeil, sand = s.style.sandDisc)
         discSize = bmp.width
         upload(tex[1], bmp)
         bmp.recycle()

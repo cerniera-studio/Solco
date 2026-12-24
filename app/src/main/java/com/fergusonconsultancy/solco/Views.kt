@@ -60,6 +60,11 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
 
     init { roundClip(22f) }
 
+    /** Where the disc sits; one of grain lies on whole pixels, so its grains stay sharp. */
+    private fun place(s: Scene, sky: SkyState): FloatArray = s.disc(sky).also {
+        if (s.style.sandDisc) { it[0] = kotlin.math.round(it[0]); it[1] = kotlin.math.round(it[1]) }
+    }
+
     /** Lays the glaze to [to] over 2.4 s. [under]: the sky to hang the disc in, null for none. */
     private fun glaze(to: Float, under: SkyState?) {
         val s = scene ?: return
@@ -67,8 +72,8 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         was = disc
         wasVeil = veil
         veil = to
-        if (under != null) dpos = s.disc(under)
-        disc = under?.let { DiscPainter.paint(finish, it, Prefs.luna(context), dpos[2], s.dp, tint = true, veil = to) }
+        if (under != null) dpos = place(s, under)
+        disc = under?.let { DiscPainter.paint(finish, it, Prefs.luna(context), dpos[2], s.dp, tint = true, veil = to, sand = s.style.sandDisc) }
         glazeAt = SystemClock.uptimeMillis()
         invalidate()
     }
@@ -144,8 +149,8 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         veil = Velatura.veil(context)
         Copertina.read(context)
         back = Backdrop.paint(s, finish)
-        dpos = s.disc(sky)
-        disc = if (sky.shown) DiscPainter.paint(finish, sky, Prefs.luna(context), dpos[2], dp, tint = true, veil = veil) else null
+        dpos = place(s, sky)
+        disc = if (sky.shown) DiscPainter.paint(finish, sky, Prefs.luna(context), dpos[2], dp, tint = true, veil = veil, sand = style.sandDisc) else null
         sparks = sky.sparks.map { s.spark(it, sky) }
         spark = if (sparks.isNotEmpty()) SparkPainter.paint(finish) else null
         scene = s
