@@ -43,3 +43,9 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 ## Shapes
 
 - [ ] Cover turned: in Settings the wallpaper, the style's words and Set as wallpaper are all in view
+
+## Velatura: the real cloud over the sun and moon
+
+- [ ] On a grey day the sun is dimmer, greyer and soft at the rim, and you can still tell where it is <!-- giro: main -->
+- [ ] When the sky clears (or clouds over) while you're looking, the disc glides there with no jump <!-- giro: cover -->
+- [ ] A cloudy night: the moon is veiled and its shape still reads <!-- giro: night -->

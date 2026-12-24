@@ -41,7 +41,8 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
     private var progPts = 0
     private var progTex = 0
     private val vbo = IntArray(2)
-    private val tex = IntArray(4)
+    private val tex = IntArray(5)
+    private var progGlaze = 0
     /** Notturno's planets for the current sky: x, y, width. */
     private var sparks: List<FloatArray> = emptyList()
     private var shown = true
@@ -66,7 +67,9 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         progPts = program(PTS_V, PTS_F)
         progTex = program(TEX_V, TEX_F)
         GLES20.glGenBuffers(2, vbo, 0)
-        GLES20.glGenTextures(4, tex, 0)
+        progGlaze = program(GLAZE_V, GLAZE_F)
+        GLES20.glGenTextures(5, tex, 0)
+        discOf = null
         glowLevel = -1
         dirtyBuild = true
         dirtySky = true
@@ -331,6 +334,14 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         drawQuad(tex[2], 0f, 0f, w.toFloat(), h.toFloat())
     }
 
+    // ---- Velatura: the glaze over the sun and moon (24 Dec 2026) ----
+    /** The cloud the disc is painted under, and which disc it is (the finish, sun or moon); null when none is drawn. */
+    private var discVeil = 0f
+    private var discOf: Pair<Finish, Boolean>? = null
+    /** When the glaze set out to change (0 at rest), and the size of the disc it left. */
+    private var glazeAt = 0L
+    private var wasSize = 0
+
     private fun paintSky() {
         val s = scene ?: return
         val sky = Sky.now(Prefs.notturno(ctx))
@@ -342,7 +353,19 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         if (s.style == Style.ORMA && (sky.minutes < 720) != s.litMorning) dirtyBuild = true
         disc = s.disc(sky)
         shown = sky.shown
-        val bmp = DiscPainter.paint(finish, sky, Prefs.luna(ctx), disc[2], s.dp, tint = true)
+        val v = Velatura.veil(ctx)
+        // Velatura: the cloud has thickened or thinned over the same sun or moon, in sight: the disc as it was
+        // is kept, and the glaze glides from it to the new one
+        val of = if (shown) finish to sky.day else null
+        if (visible && of != null && of == discOf && kotlin.math.abs(v - discVeil) >= .02f) {
+            val t = tex[1]; tex[1] = tex[4]; tex[4] = t
+            wasSize = discSize
+            glazeAt = SystemClock.uptimeMillis()
+            Log.i(TAG, "Velatura: cloud ${(discVeil * 100).roundToInt()}% to ${(v * 100).roundToInt()}% over the ${if (sky.day) "sun" else "moon"}")
+            discVeil = v
+        } else if (of != discOf || glazeAt == 0L) { glazeAt = 0L; discVeil = v }
+        discOf = of
+        val bmp = DiscPainter.paint(finish, sky, Prefs.luna(ctx), disc[2], s.dp, tint = true, veil = discVeil)
         discSize = bmp.width
         upload(tex[1], bmp)
         bmp.recycle()
@@ -436,12 +459,14 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         }
         // Sveglia's dawn, when its alarm screen is see-through over Solco: over the grain, under the sun
         drawGlow(s)
-        val half = discSize / 2f
-        if (shown) drawQuad(tex[1], disc[0] - half, disc[1] - half, disc[0] + half, disc[1] + half, up)
+        val gliding = glazeAt > 0L && now - glazeAt < Velatura.GLIDE
+        if (glazeAt > 0L && !gliding) { glazeAt = 0L; stillDue = true }   // the family's glass sees the sky as it now is
+        if (shown && gliding) drawGlaze(VelaturaRules.ease((now - glazeAt).toFloat() / Velatura.GLIDE), up)
+        else if (shown) { val half = discSize / 2f; drawQuad(tex[1], disc[0] - half, disc[1] - half, disc[0] + half, disc[1] + half, up) }
         for (p in sparks) { val hw = p[2] / 2f; drawQuad(tex[3], p[0] - hw, p[1] - hw, p[0] + hw, p[1] + hw, up) }
 
         // A still for the family's glass (27 Nov 2026): after a build, then now and then; never while locked
-        if (!locked && !preview && !dirtyBuild && !building && !s.rising && !s.folding && !s.posing) {
+        if (!locked && !preview && !dirtyBuild && !building && !s.rising && !s.folding && !s.posing && !gliding) {
             // Posa: the grain lies differently on each page, so each page's glass needs a still of its own, once
             // for each laying. Only that page's widgets redraw over it. A still for every widget starts the pages again.
             val page = !stillDue && s.posed.isNotEmpty() && s.posed !in stilled
@@ -456,7 +481,39 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
             if (err != GLES20.GL_NO_ERROR) Gpu.glError(ctx, "GL error 0x${Integer.toHexString(err)} on the first frame, ${w}x$h")
             Gpu.drew(ctx, s.cover, "${w}x$h, ${s.n} grains, built in $lastBuildMs ms")
         }
-        if (moving) wake.run()
+        if (moving || gliding) wake.run()
+    }
+
+    /** The disc [k] of the way from the one it was (tex 4) to the one it is (tex 1), mixed as one picture. */
+    private fun drawGlaze(k: Float, alpha: Float) {
+        val size = max(discSize, wasSize).toFloat()
+        val x0 = disc[0] - size / 2f; val y0 = disc[1] - size / 2f
+        quad.position(0)
+        quad.put(floatArrayOf(x0, y0, 0f, 0f, x0 + size, y0, 1f, 0f, x0, y0 + size, 0f, 1f, x0 + size, y0 + size, 1f, 1f))
+        GLES20.glUseProgram(progGlaze)
+        fun u(n: String) = GLES20.glGetUniformLocation(progGlaze, n)
+        val aPos = GLES20.glGetAttribLocation(progGlaze, "aPos")
+        val aUv = GLES20.glGetAttribLocation(progGlaze, "aUv")
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        quad.position(0)
+        GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 16, quad)
+        quad.position(2)
+        GLES20.glVertexAttribPointer(aUv, 2, GLES20.GL_FLOAT, false, 16, quad)
+        GLES20.glEnableVertexAttribArray(aPos)
+        GLES20.glEnableVertexAttribArray(aUv)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex[4])
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex[1])
+        GLES20.glUniform1i(u("uIs"), 0)
+        GLES20.glUniform1i(u("uWas"), 1)
+        GLES20.glUniform1f(u("uK"), k)
+        GLES20.glUniform1f(u("uA"), alpha)
+        GLES20.glUniform2f(u("uScale"), size / discSize.coerceAtLeast(1), size / wasSize.coerceAtLeast(1))
+        GLES20.glUniform2f(u("uRes"), w.toFloat(), h.toFloat())
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        GLES20.glDisableVertexAttribArray(aPos)
+        GLES20.glDisableVertexAttribArray(aUv)
     }
 
     private fun drawQuad(t: Int, x0: Float, y0: Float, x1: Float, y1: Float, alpha: Float = 1f) {
@@ -536,6 +593,30 @@ void main() {
 precision mediump float;
 varying vec4 vC;
 void main() { gl_FragColor = vC; }"""
+
+        // Velatura: two discs of different sizes on one square, each at its own size (their edges are clear)
+        private const val GLAZE_V = """
+attribute vec2 aPos;
+attribute vec2 aUv;
+uniform vec2 uRes;
+uniform vec2 uScale;
+varying vec2 vIs;
+varying vec2 vWas;
+void main() {
+    vec2 p = aPos / uRes * 2.0 - 1.0;
+    gl_Position = vec4(p.x, -p.y, 0.0, 1.0);
+    vIs = (aUv - 0.5) * uScale.x + 0.5;
+    vWas = (aUv - 0.5) * uScale.y + 0.5;
+}"""
+        private const val GLAZE_F = """
+precision mediump float;
+uniform sampler2D uIs;
+uniform sampler2D uWas;
+uniform float uK;
+uniform float uA;
+varying vec2 vIs;
+varying vec2 vWas;
+void main() { gl_FragColor = mix(texture2D(uWas, vWas), texture2D(uIs, vIs), uK) * uA; }"""
 
         private const val TEX_V = """
 attribute vec2 aPos;

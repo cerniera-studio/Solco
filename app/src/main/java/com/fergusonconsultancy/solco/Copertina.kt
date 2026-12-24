@@ -79,9 +79,8 @@ object Copertina {
         return CopertinaRules.tint(f.grain[i], p[if (i == 2) 1 else 0], amount)
     }
 
-    /** The disc's colour, tinted by the sleeve's first colour. */
-    fun disc(f: Finish, day: Boolean): Int {
-        val base = if (day) f.discDay else f.discNight
+    /** The disc's colour [base] (already under Velatura's glaze), tinted by the sleeve's first colour. */
+    fun disc(base: Int, day: Boolean): Int {
         val p = colours ?: return base
         // At night the moon takes less of the sleeve (27 Nov: it read too bright and too mint)
         return CopertinaRules.tint(base, p[0], amount * if (day) .8f else .45f)

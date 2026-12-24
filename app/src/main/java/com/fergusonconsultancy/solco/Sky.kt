@@ -91,10 +91,13 @@ object Sky {
                 ?.firstOrNull()?.let { it.locality ?: it.subAdminArea ?: it.adminArea }
         }.getOrNull() ?: "Here"
         val moved = abs(loc.latitude - place.lat) > 0.01 || abs(loc.longitude - place.lon) > 0.01 || placeAt == 0L
+        // Another town has its own weather; a few streets do not
+        val far = abs(loc.latitude - place.lat) > 0.1 || abs(loc.longitude - place.lon) > 0.1
         placeAt = System.currentTimeMillis()
         if (!moved) return false
         place = KitSky.Place(name, loc.latitude, loc.longitude)
         synchronized(days) { days.clear() }
+        if (far) Weather.moved(c)
         // "sky_at" is a look key: writing it redraws the wallpaper with the new sky, so only on a move
         Prefs.of(c).edit().putString("sky_name", name).putFloat("sky_lat", loc.latitude.toFloat())
             .putFloat("sky_lon", loc.longitude.toFloat()).putLong("sky_at", placeAt).apply()

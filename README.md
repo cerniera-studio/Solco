@@ -8,7 +8,7 @@ Built to Bellezza Necessaria, the Ferguson Consultancy Designs mandate: every el
 
 In alphabetical order, as Settings shows them.
 
-**Deserto.** One dune, lit by the real sun or moon from the side it is on. Low light leaves most of the dune in shade; high light catches the whole face. When the wind outside is strong enough to lift sand, it blows off the crest the way the wind is going. Stars come out at night. The whole dune stands as one form: its shade face is sand lit by the open sky, the sky stays clean, and the plain below sits a step darker so the dune is the subject (12 Dec 2026). The wind (Deserto's and Orma's) is read from Open-Meteo (no key; only the place's latitude and longitude, to two places, are sent) every 20 minutes at most, and only while Deserto or Orma is on screen.
+**Deserto.** One dune, lit by the real sun or moon from the side it is on. Low light leaves most of the dune in shade; high light catches the whole face. When the wind outside is strong enough to lift sand, it blows off the crest the way the wind is going. Stars come out at night. The whole dune stands as one form: its shade face is sand lit by the open sky, the sky stays clean, and the plain below sits a step darker so the dune is the subject (12 Dec 2026). The wind (Deserto's and Orma's) is read from Open-Meteo (no key; only the place's latitude and longitude, to two places, are sent) every 20 minutes at most, and only while Solco is on screen (since Velatura, 24 Dec 2026, on every style).
 
 **Marea.** The grain fills to the battery's level, foam at the surface and sediment at the floor. On charge the surface breathes; otherwise it is still.
 
@@ -38,6 +38,7 @@ The places come from Fold Widgets' Live mode (content://com.fergusonconsultancy.
 ## In every style
 
 - **The disc** is the sun by day and the moon by night, riding a ring round the hinge: low at dawn and dusk, highest at noon. Cooler and brighter by day, warmer and dimmer at night.
+- **Velatura** (on by default): on every style the sun and moon dim, grey and soften under the real cloud, as Cielo's sun does, and lift again when the sky clears, gliding there if you are looking. Settings → Sky → Show me the cloud plays it on any day. The cloud is read with the wind below.
 - **True moon phase** (on by default): at night the disc shows tonight's moon.
 - **The fold** (Indole, 17 Dec 2026): each style answers the hinge in its own way. Orbita's grain swirls along its rings and Marea keeps that swirl. Stagione's year opens like a fan, ray after ray; Deserto's crest sheds a slip of sand down the face; Tronco's rings swell in turn from the core to the bark (and draw in on closing); Orma replays the day's walk, print by print; Sentiero's gravel is raked again, round the day's paths. Opening and closing run opposite ways, and a fast fold is quicker and bolder. Each comes to rest exactly as the wallpaper was, and nothing runs after.
 - **Concentrato** (on by default): a fast fold leaves the bands emptier for a moment, read from the hinge sensor.
@@ -86,6 +87,7 @@ At the foot of Settings: whether the wallpaper has drawn on the cover screen and
 | `SolcoRenderer.kt` | Draws with the GPU: ground and grooves, grain as points, the disc |
 | `SolcoWallpaperService.java` | The wallpaper host. Fold detection, hinge sensor, touch, the minute |
 | `Watch.kt` | The fold as the wallpaper sees it, Tronco's daily record, diagnostics |
+| `Velatura.kt` | The cloud over the sun and moon: how thick, and the glaze's colour, softness and halo |
 | `Painters.kt` | Ground and grooves, the sun and moon, and the Canvas painter for Settings |
 | `Look.kt` | Finishes, styles, saved choices |
 | `Turno.kt` | Turno's week: the pairing for each day, the dawn it changes at, and the weekly turn of the finishes |

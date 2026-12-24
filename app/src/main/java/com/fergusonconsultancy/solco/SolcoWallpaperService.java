@@ -129,10 +129,10 @@ public class SolcoWallpaperService extends WallpaperService {
             }
         };
 
-        /** Pioggia: asks for the weather while it is on screen, at most every 20 minutes (see [Weather]). */
+        /** Velatura's cloud, and Deserto's and Orma's wind: asked for while on screen, at most every 20 minutes (see [Weather]). */
         private void weather() {
             Context c = SolcoWallpaperService.this;
-            if (view == null || !visible || !Prefs.INSTANCE.style(c).getReadsWeather() || !Weather.INSTANCE.due(c)) return;
+            if (view == null || !visible || !Weather.wanted(c, Prefs.style(c)) || !Weather.INSTANCE.due(c)) return;
             Weather.INSTANCE.fetch(c, changed -> {
                 GLView v = view;
                 if (v != null) { v.queueEvent(() -> renderer.refresh()); v.requestRender(); }
@@ -390,6 +390,13 @@ public class SolcoWallpaperService extends WallpaperService {
 
         @Override
         public void onSharedPreferenceChanged(SharedPreferences p, String key) {
+            // Velatura on or off: only the disc changes, and it glides there
+            if (Velatura.KEY.equals(key) && view != null) {
+                weather();
+                view.queueEvent(() -> renderer.refresh());
+                view.requestRender();
+                return;
+            }
             if (!Prefs.isLook(key) || view == null) return;
             weather();
             view.queueEvent(() -> renderer.rebuild());

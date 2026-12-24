@@ -25,12 +25,14 @@ data class Wx(
 
 /**
  * The weather's source (24 Nov 2026): Open-Meteo's current conditions for the sky's place, the same
- * no-key service Cielo reads. Asked only while Deserto or Orma is chosen and on screen, at most every 20
- * minutes (the service updates every 15), and kept on the phone so a fold never waits for the
- * network. Nothing is sent but the place's latitude and longitude, rounded to two places.
+ * no-key service Cielo reads. Asked only while the wallpaper (or Settings' preview) is on screen, for
+ * Velatura's cloud on every style and for Deserto's and Orma's wind, at most every 20 minutes (the
+ * service updates every 15), and kept on the phone so a fold never waits for the network. Nothing is sent but the place's latitude and longitude, rounded to two places.
  */
 object Weather {
     private const val KEY = "wx"
+    /** Velatura: today's and tomorrow's cloud by the hour, "first hour (epoch s)|%,%,…", for when the last reading has aged. */
+    private const val CLOUD = "wx_cloud"
     private const val EVERY = 20 * 60_000L
     /** Older than this, a reading no longer says what is falling now. */
     private const val STALE = 3 * 3_600_000L
@@ -49,6 +51,23 @@ object Weather {
         val sameDay = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now()
         val today = if (a.size == 8 && sameDay) a[7].toFloat() else 0f
         return Wx(a[0].toFloat(), a[1].toFloat(), a[2].toInt(), a[3].toFloat(), a[4].toFloat(), a[5].toFloat(), at, today)
+    }
+
+    /** The kept forecast of cloud: when its first hour starts (epoch ms), and each hour's cover in %. */
+    fun cloudHours(c: Context): Pair<Long, FloatArray> {
+        val p = (Prefs.of(c).getString(CLOUD, null) ?: "").split("|")
+        val from = p.getOrNull(0)?.toLongOrNull() ?: return 0L to FloatArray(0)
+        val hours = p.getOrNull(1)?.split(",")?.map { it.toFloatOrNull() ?: Float.NaN }?.toFloatArray() ?: FloatArray(0)
+        return from * 1000L to hours
+    }
+
+    /** Whether anything on screen reads the weather: Velatura on any style, or a style that reads the wind. */
+    @JvmStatic fun wanted(c: Context, s: Style) = s.readsWeather || Velatura.on(c)
+
+    /** The sky's place has moved to another town: what was read for the last one no longer holds. */
+    fun moved(c: Context) {
+        Prefs.of(c).edit().remove(KEY).remove(CLOUD).apply()
+        lastTry = 0L
     }
 
     /** True if a new reading should be asked for. */
@@ -71,7 +90,7 @@ object Weather {
                 val p = Sky.place
                 val url = URL("https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f".format(java.util.Locale.ROOT, p.lat, p.lon) +
                     "&current=precipitation,snowfall,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m&wind_speed_unit=ms" +
-                    "&hourly=precipitation&timezone=auto&forecast_days=1")
+                    "&hourly=precipitation,cloud_cover&timezone=auto&forecast_days=2")
                 val conn = (url.openConnection() as HttpURLConnection).apply { connectTimeout = 10_000; readTimeout = 10_000 }
                 try {
                     if (conn.responseCode == 200) {
@@ -85,6 +104,13 @@ object Weather {
                             val times = hr.getJSONArray("time"); val mm = hr.getJSONArray("precipitation")
                             for (i in 0 until times.length()) if (times.getString(i) <= now) today += mm.optDouble(i, 0.0)
                         }
+                        // Velatura: the cloud hour by hour from the place's midnight
+                        val cloud = runCatching {
+                            val hr = root.getJSONObject("hourly")
+                            val from = java.time.LocalDateTime.parse(hr.getJSONArray("time").getString(0)).toEpochSecond(java.time.ZoneOffset.UTC) - root.optLong("utc_offset_seconds", 0L)
+                            val cc = hr.getJSONArray("cloud_cover")
+                            "$from|" + (0 until cc.length()).joinToString(",") { cc.optDouble(it, Double.NaN).toString() }
+                        }.getOrNull()
                         val wx = Wx(
                             cur.optDouble("precipitation", 0.0).toFloat(), cur.optDouble("snowfall", 0.0).toFloat(),
                             cur.optInt("weather_code", 3), cur.optDouble("cloud_cover", 80.0).toFloat(),
@@ -96,7 +122,7 @@ object Weather {
                         val was = now(app)
                         changed = was == null || was.copy(at = 0L) != wx.copy(at = 0L)
                         // Kept as plain numbers; "wx" is not a look key, so the renderer picks it up on its own refresh
-                        Prefs.of(app).edit().putString(KEY, listOf(wx.precip, wx.snow, wx.code, wx.cloud, wx.wind, wx.dir, wx.at / 1000L, wx.today).joinToString(":")).apply()
+                        Prefs.of(app).edit().putString(KEY, listOf(wx.precip, wx.snow, wx.code, wx.cloud, wx.wind, wx.dir, wx.at / 1000L, wx.today).joinToString(":")).putString(CLOUD, cloud).apply()
                     }
                 } finally {
                     conn.disconnect()
