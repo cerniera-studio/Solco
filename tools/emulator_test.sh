@@ -75,7 +75,7 @@ adb exec-out screencap -p > shot-preview-touch.png
 adb shell input keyevent KEYCODE_BACK
 sleep 2
 
-# Tronco in Avorio with 20 days of record, written into the app's settings (a debug build allows run-as)
+# Crinale with a week of record, written into the app's settings (a debug build allows run-as)
 prefs() {
   printf '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map>%s</map>\n' "$1" > solco.xml
   adb push solco.xml /data/local/tmp/solco.xml
@@ -84,15 +84,29 @@ prefs() {
   adb shell run-as $PKG mkdir -p shared_prefs
   adb shell run-as $PKG cp /data/local/tmp/solco.xml shared_prefs/solco.xml
 }
-prefs "<string name=\"style\">TRONCO</string><string name=\"finish\">TABACCO</string><string name=\"growth_start\">$(date -d '-20 days' +%F)</string>"
+# A week of real-looking use, each day its own, so Crinale has ridges to raise
+GROWTH=$(python3 - <<'PY'
+import datetime, random
+random.seed(5); t = datetime.date.today(); now = datetime.datetime.now().hour; hr = []
+for i in range(7):
+    a = [0] * 24
+    for (x, spread) in ((random.randint(7, 9), 1), (random.randint(12, 14), 1), (random.randint(18, 21), 2)):
+        k = random.uniform(.3, 1)
+        for y in range(x, min(24, x + spread + 1)): a[y] = max(a[y], int(58 * k * (1 if y == x else .7)))
+    if i == 6: a = [v if x <= now else 0 for x, v in enumerate(a)]; a[now] = 9
+    hr.append(f"{t - datetime.timedelta(days=6 - i)}=" + ",".join(map(str, a)))
+print('<string name="growth_h">' + ";".join(hr) + '</string>')
+PY
+)
+prefs "<string name=\"style\">CRINALE</string><string name=\"finish\">TABACCO</string>$GROWTH"
 adb shell am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT $WP
 sleep 15
-adb exec-out screencap -p > shot-preview-tronco.png
+adb exec-out screencap -p > shot-preview-crinale.png
 adb shell input keyevent KEYCODE_BACK
 sleep 2
 adb shell am start -n $PKG/.SettingsActivity
 sleep 6
-adb exec-out screencap -p > shot-settings-tronco.png
+adb exec-out screencap -p > shot-settings-crinale.png
 adb shell input swipe 500 1800 500 400 300
 sleep 1.5
 adb exec-out screencap -p > shot-settings-scrolled.png
@@ -127,7 +141,7 @@ adb shell wm size reset
 
 # 21 Nov 2026: Delta in every finish on the cover's shape, with Verderame. (Polvere, alongside it then,
 # was retired on 28 Nov 2026, and Delta on 5 Dec 2026.)
-# 24 Nov 2026: Nebulosa gave way to Pioggia, Stagione and Sentiero. Pioggia is given a fresh reading of
+# 24 Nov 2026: Nebulosa gave way to Pioggia, Stagione (Scia since 25 Dec) and Sentiero. Pioggia is given a fresh reading of
 # steady rain (so it does not wait on the network), Sentiero a day's touches on the cover. Pioggia was
 # retired on 3 Dec 2026.
 NOW=$(date +%s%3N)
@@ -156,9 +170,9 @@ for t in range(540, 1020, 31): out.append(f"{t}:45")
 print(";".join(out))
 PY
 )
-EXTRA="<string name=\"wx\">$WX</string><string name=\"trail_c\">$TRAIL</string><long name=\"steps_day\" value=\"$STEPDAY\" /><string name=\"steps_min\">$STEPMIN</string>"
+EXTRA="$GROWTH<string name=\"wx\">$WX</string><string name=\"trail_c\">$TRAIL</string><long name=\"steps_day\" value=\"$STEPDAY\" /><string name=\"steps_min\">$STEPMIN</string>"
 adb shell wm size 1080x2520; sleep 2
-for st in STAGIONE SENTIERO DESERTO ORMA; do for fi in VISCONTI CARBONIO NOTTE TABACCO GRAFITE BRONZO VERDERAME; do
+for st in SCIA CRINALE SENTIERO DESERTO ORMA; do for fi in VISCONTI CARBONIO NOTTE TABACCO GRAFITE BRONZO VERDERAME; do
   prefs "<string name=\"style\">$st</string><string name=\"finish\">$fi</string>$EXTRA"
   adb shell am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT $WP
   sleep 8
@@ -169,8 +183,8 @@ adb shell wm size reset
 
 # Every style and finish at the main screen's size, so no combination fails only on the phone
 adb shell wm size 2256x2504
-for st in DESERTO MAREA ORBITA ORMA SENTIERO STAGIONE TRONCO; do for fi in VISCONTI CARBONIO NOTTE TABACCO GRAFITE BRONZO VERDERAME; do
-  prefs "<string name=\"style\">$st</string><string name=\"finish\">$fi</string><string name=\"growth_start\">$(date -d '-12 days' +%F)</string>$EXTRA"
+for st in CRINALE DESERTO MAREA ORBITA ORMA SCIA SENTIERO; do for fi in VISCONTI CARBONIO NOTTE TABACCO GRAFITE BRONZO VERDERAME; do
+  prefs "<string name=\"style\">$st</string><string name=\"finish\">$fi</string>$EXTRA"
   adb shell am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT $WP
   sleep 9
   adb shell input keyevent KEYCODE_BACK
@@ -207,7 +221,7 @@ done
 
 # Turno (8 Dec 2026): a pairing for each day. Today's (from dawn) is worn; Settings opens on it with the
 # week above the styles, then a tap on another day shows that day's pairing in the preview
-WEEKP="ORBITA:VISCONTI;MAREA:NOTTE;DESERTO:TABACCO;ORMA:BRONZO;SENTIERO:GRAFITE;STAGIONE:VERDERAME;TRONCO:CARBONIO"
+WEEKP="ORBITA:VISCONTI;MAREA:NOTTE;DESERTO:TABACCO;ORMA:BRONZO;SENTIERO:GRAFITE;SCIA:VERDERAME;CRINALE:CARBONIO"
 prefs "<string name=\"style\">ORBITA</string><string name=\"finish\">VISCONTI</string><boolean name=\"turno\" value=\"true\" /><string name=\"turno_week\">$WEEKP</string>"
 adb shell wm size 1080x2520; sleep 2
 adb shell am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT $WP
@@ -242,18 +256,58 @@ for cl in 0 50 100; do
   adb shell am start -W -n $PKG/.SettingsActivity --es night 2026-11-19T23:30:00Z >/dev/null; sleep 7
   adb exec-out screencap -p > shot-velatura-night-$cl.png
 done
-# The disc made of grain (24 Dec 2026), on the five styles whose grain runs beneath it: the wallpaper itself under half
+# The disc made of grain (24 Dec 2026), on the three styles whose grain runs beneath it: the wallpaper itself under half
 # cloud and overcast on the cover, overcast on the main screen, and the noon sun in Settings
-REC="<string name=\"growth_start\">$(date -d '-20 days' +%F)</string><string name=\"trail_c\">$TRAIL</string><long name=\"steps_day\" value=\"$STEPDAY\" /><string name=\"steps_min\">$STEPMIN</string>"
+REC="<string name=\"trail_c\">$TRAIL</string><long name=\"steps_day\" value=\"$STEPDAY\" /><string name=\"steps_min\">$STEPMIN</string>"
 adb shell dumpsys battery set level 55
-for st in MAREA TRONCO SENTIERO ORMA STAGIONE; do
+for st in MAREA SENTIERO ORMA; do
   for cl in 50 100; do prefs "<string name=\"style\">$st</string><string name=\"finish\">CARBONIO</string>$REC$(wx $cl)"; shoot "shot-sand-$st-$cl.png"; done
   adb shell am start -W -n $PKG/.SettingsActivity --es night 2026-12-24T12:00:00Z >/dev/null; sleep 6; adb exec-out screencap -p > shot-sand-$st-sun.png
   adb shell input keyevent KEYCODE_HOME
 done
 adb shell wm size 2256x2504; sleep 2
-for st in MAREA TRONCO SENTIERO ORMA STAGIONE; do prefs "<string name=\"style\">$st</string><string name=\"finish\">VISCONTI</string>$REC$(wx 100)"; shoot "shot-sand-$st-main.png"; done
+for st in MAREA SENTIERO ORMA; do prefs "<string name=\"style\">$st</string><string name=\"finish\">VISCONTI</string>$REC$(wx 100)"; shoot "shot-sand-$st-main.png"; done
 adb shell dumpsys battery reset; adb shell wm size 1080x2520; sleep 2
+# Crinale and Scia (25 Dec 2026): both screens and the cover turned, clear and overcast, calm and in a wind; the noon sun
+# in Settings; Scia's water frame by frame, a finger on it, still after its time and running on while it charges
+blow() { echo "<string name=\"wx\">0:0:3:$1:$2:250:$(date +%s):0</string>"; }
+for sz in 1080x2520 2256x2504 2520x1080; do
+  adb shell wm size $sz; sleep 2
+  for st in CRINALE SCIA; do for cl in 0 100; do
+    prefs "<string name=\"style\">$st</string><string name=\"finish\">CARBONIO</string>$GROWTH$(blow $cl 4)"; shoot "shot-due-$st-$sz-$cl.png"
+  done; done
+done
+adb shell wm size 1080x2520; sleep 2
+for st in CRINALE SCIA; do
+  prefs "<string name=\"style\">$st</string><string name=\"finish\">VISCONTI</string>$GROWTH$(blow 0 5)"
+  adb shell am start -W -n $PKG/.SettingsActivity --es night 2026-12-24T12:00:00Z >/dev/null; sleep 6; adb exec-out screencap -p > shot-due-$st-sun.png
+  adb shell input keyevent KEYCODE_HOME
+done
+adb shell wm size 2256x2504; sleep 2; adb shell dumpsys battery unplug
+prefs "<string name=\"style\">SCIA</string><string name=\"finish\">NOTTE</string>$(blow 0 12)"; shoot shot-due-SCIA-wind.png
+prefs "<string name=\"style\">SCIA</string><string name=\"finish\">CARBONIO</string>$(blow 0 4)"
+adb shell am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT $WP; sleep 9
+for i in 1 2 3 4; do adb exec-out screencap -p > shot-due-water-$i.png; done
+adb shell input swipe 500 2000 1500 1700 500; adb exec-out screencap -p > shot-due-water-finger.png
+same() { python3 -c "import sys; a, b = open(sys.argv[1], 'rb').read(), open(sys.argv[2], 'rb').read(); print('same' if a == b else 'moved')" $1 $2; }
+[ "$(same shot-due-water-1.png shot-due-water-2.png)" = moved ] && echo "Scia: the water moves" | tee -a shapes.txt || echo "::error::Scia's water doesn't move" | tee -a shapes.txt
+# The emulator draws slowly, and slow frames slow the water's clock, so its stop is waited for
+rest=""; for i in $(seq 1 12); do sleep 15; adb exec-out screencap -p > shot-due-rest-1.png; sleep 3; adb exec-out screencap -p > shot-due-rest-2.png
+  [ "$(same shot-due-rest-1.png shot-due-rest-2.png)" = same ] && { rest=1; break; }; done
+[ -n "$rest" ] && echo "Scia: the water comes to rest" | tee -a shapes.txt || echo "::error::Scia's water never comes to rest" | tee -a shapes.txt
+adb shell dumpsys battery set status 2; adb shell dumpsys battery set ac 1; sleep 40
+adb exec-out screencap -p > shot-due-charge-1.png; adb exec-out screencap -p > shot-due-charge-2.png
+[ "$(same shot-due-charge-1.png shot-due-charge-2.png)" = moved ] && echo "Scia: on charge the water runs on" | tee -a shapes.txt || echo "::error::Scia's water stops on charge" | tee -a shapes.txt
+adb shell dumpsys battery reset; adb shell input keyevent KEYCODE_BACK; sleep 1
+# The fold itself, from the cover to the main screen, frame by frame
+for st in CRINALE SCIA; do
+  adb shell wm size 1080x2520; sleep 2
+  prefs "<string name=\"style\">$st</string><string name=\"finish\">CARBONIO</string>$GROWTH$(blow 0 4)"
+  adb shell am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT $WP; sleep 8
+  adb shell wm size 2256x2504; for i in 1 2 3 4 5 6; do adb exec-out screencap -p > shot-due-$st-fold-$i.png; done
+  adb shell input keyevent KEYCODE_BACK; sleep 1
+done
+adb shell wm size 1080x2520; sleep 2
 prefs "<string name=\"style\">ORBITA</string><string name=\"finish\">VISCONTI</string>$(wx 0)"
 adb shell am start -W -n $PKG/.SettingsActivity --es night 2026-11-19T23:30:00Z >/dev/null; sleep 6
 xy=""; for i in 1 2 3 4 5 6 7 8 9 10; do xy=$(find_text "Show me the cloud"); [ -n "$xy" ] && break; adb shell input swipe 8 1890 8 1000 300; sleep 1; done

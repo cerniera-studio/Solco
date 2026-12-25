@@ -42,23 +42,24 @@ enum class Style(val title: String, val note: String) {
     // In alphabetical order (28 Nov 2026), as Settings shows them. Nebulosa gave way to Pioggia, Stagione and
     // Sentiero on 24 Nov; Deserto came on 25 Nov and Orma on 27 Nov; Duna and Polvere were retired on 28 Nov,
     // and Deserto's lock-screen clock with them; the Solco style became Orbita. Pioggia was retired on 3 Dec
-    // and Delta on 5 Dec, leaving seven styles for the seven finishes.
+    // and Delta on 5 Dec, leaving seven styles for the seven finishes. On 25 Dec Crinale took Tronco's place and Scia Stagione's.
+    CRINALE("Crinale", "The last seven days as seven ridges, one behind another. Across each runs its day, midnight to midnight, and it rises in the hours you had the phone unfolded. Today's stands nearest, its crest in the accent, and grows as the day goes. The real sun or moon lights them from its own side. Folding raises the week out of the ground, one day after another."),
     DESERTO("Deserto", "One dune, lit by the real sun or moon from the side it is on. Low light leaves most of the dune in shade; high light catches the whole face. When the wind outside is strong enough to lift sand, it blows off the crest the way the wind is going. Stars come out at night. Folding shakes a slip of sand off the crest by the summit, and it runs down the face."),
     MAREA("Marea", "The grain fills to your battery's level, foam at the surface and sediment at the floor. On charge the surface breathes; otherwise it is still."),
     ORBITA("Orbita", "Rings centred on the hinge. Folding stirs the grain along the swing; a fast fold leaves the bands emptier. Hold a finger on the glass and the nearby rings bow towards it, then flow back when you let go."),
     ORMA("Orma", "Today's steps, pressed into the sand as a trail of footprints from the bottom of the glass. Brisk walking lengthens the stride, a run digs in the toes, and where you stood still the feet rest side by side. The prints soften as much as today's real wind has blown over them; the last hour's wear the accent. At midnight the sand is smooth again. Folding replays the day's walk, each print pressed again in the order it was made."),
-    SENTIERO("Sentiero", "Raked gravel worn by your hand: each touch on the home screen today presses a hollow, each swipe drags a path, and the last hour's banks wear the accent. At midnight it is raked again. Folding passes the rake: the gravel is combed onto its lines and eases back, round your paths. Kept on the phone."),
-    STAGIONE("Stagione", "One ray for each day of the year, fanned from the hinge, as long as that day's daylight here. Days gone are dense, days to come faint; today's ray fills in the accent as the daylight passes, from sunrise to sunset. Folding opens the year like a fan, ray after ray from the first."),
-    TRONCO("Tronco", "One ring a day, as wide as that day’s unfolded use. Across each ring runs its day from midnight to midnight: the grain is dense in the hours the phone was open and pale in the quiet ones, and a fine line closes the ring. The trunk begins as a core on the day you set it. Unfolding sends a swell of growth from the core to the bark, the newest ring swelling most; folding draws the rings in.");
+    SCIA("Scia", "The real sun or moon over open water, and the wake of light it lays towards you. Every glint is a wave that has tilted just enough to mirror the light, so a still night draws the wake narrow and a real wind breaks it wide; cloud dims it. The water flows while you're looking, then slows to stillness; on charge it never stops. Folding parts a swell from the hinge, and a finger sends out rings."),
+    SENTIERO("Sentiero", "Raked gravel worn by your hand: each touch on the home screen today presses a hollow, each swipe drags a path, and the last hour's banks wear the accent. At midnight it is raked again. Folding passes the rake: the gravel is combed onto its lines and eases back, round your paths. Kept on the phone.");
+
 
     /**
      * Styles whose grain runs right under the sun and moon. There a blurred disc read as a medical scan (Mechack,
-     * 24 Dec 2026), so under cloud theirs is made of grain. In Orbita and Deserto the disc hangs in open black and keeps its glow.
+     * 24 Dec 2026), so under cloud theirs is made of grain. In Orbita, Deserto, Crinale and Scia the disc hangs in open sky and keeps its glow.
      */
-    val sandDisc: Boolean get() = this != ORBITA && this != DESERTO
+    val sandDisc: Boolean get() = this == MAREA || this == ORMA || this == SENTIERO
 
-    /** Styles that read the weather outside: the wind for Deserto's plume and Orma's prints. */
-    val readsWeather: Boolean get() = this == DESERTO || this == ORMA
+    /** Styles that read the weather outside: the wind for Scia's water, Deserto's plume and Orma's prints. */
+    val readsWeather: Boolean get() = this == DESERTO || this == ORMA || this == SCIA
 }
 
 /**
@@ -87,19 +88,20 @@ enum class Linger(val title: String, val decay: Float) {
 object Prefs {
     private const val NAME = "solco"
     /** The keys that change how the wallpaper looks. Anything else (growth, diagnostics) must not redraw it. */
-    private val LOOK = setOf("style", "finish", "luna", "notturno", "concentrato", "sky_at", "copertina", Posa.KEY, Turno.ON, Turno.WEEK, Turno.ANCHOR)
+    private val LOOK = setOf("style", "finish", "luna", "notturno", "concentrato", "sky_at", "copertina", Turno.ON, Turno.WEEK, Turno.ANCHOR)
 
     @JvmStatic fun of(c: Context): SharedPreferences = c.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
     @JvmStatic fun isLook(key: String?) = key != null && key in LOOK
 
     /**
-     * Retired styles carry over: Nebulosa (24 Nov 2026) to Stagione; Duna to Deserto, the other sand,
+     * Retired styles carry over: Tronco to Crinale, which reads the same record, and Stagione to Scia, the
+     * other one drawn from the light (25 Dec 2026), and so Nebulosa, once Stagione's (24 Nov 2026); Duna to Deserto, the other sand,
      * and Polvere to Orbita (28 Nov 2026); Pioggia to Deserto, the other style that reads the weather
      * (3 Dec 2026); Delta to Marea, the other style moved by charging (5 Dec 2026). The Solco style was
      * renamed Orbita on 28 Nov 2026, so it is no longer confused with the app.
      */
     fun carry(n: String): String = when (n) {
-        "NEBULOSA" -> "STAGIONE"; "DUNA" -> "DESERTO"; "POLVERE", "SOLCO" -> "ORBITA"; "PIOGGIA" -> "DESERTO"; "DELTA" -> "MAREA"; else -> n
+        "TRONCO" -> "CRINALE"; "STAGIONE", "NEBULOSA" -> "SCIA"; "DUNA" -> "DESERTO"; "POLVERE", "SOLCO" -> "ORBITA"; "PIOGGIA" -> "DESERTO"; "DELTA" -> "MAREA"; else -> n
     }
 
     /** The one style and finish chosen when Turno is off. */

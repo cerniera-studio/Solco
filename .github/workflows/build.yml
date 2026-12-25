@@ -50,7 +50,7 @@ jobs:
       - name: Unit tests
         run: gradle :app:testDebugUnitTest --no-daemon
 
-      # The Kit's audit home screen, which hosts real widgets over the wallpaper (for posa-test)
+      # The Kit's audit home screen, which hosts real widgets over the wallpaper (for home-test)
       - name: Build Banco
         run: gradle -p kit :banco:assembleDebug --no-daemon
 
@@ -78,9 +78,9 @@ jobs:
           files: Solco.apk
 
   # Installs on a clean emulator, opens Settings and the wallpaper preview, touches the grain,
-  # tries Tronco and the main screen's shape, and fails the run if the app crashed.
+  # tries Crinale and the main screen's shape, and fails the run if the app crashed.
   emulator-test:
-    if: ${{ !contains(github.event.head_commit.message, '[posa only]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[home only]') }}
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -135,7 +135,7 @@ jobs:
   # Pop-up windows and a turn (19 Nov 2026), on API 33: the API 35 emulator above ignores
   # --windowingMode 5, so pop-up windows can't be opened there.
   windows-test:
-    if: ${{ !contains(github.event.head_commit.message, '[posa only]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[home only]') }}
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -170,9 +170,8 @@ jobs:
             windows.txt
             app-log-windows.txt
 
-  # Posa (20 Dec 2026): Solco as the real wallpaper under real widgets, with Fold Widgets' newest build
-  # (this branch's, if it has one there too, else main's)
-  posa-test:
+  # Solco as the real wallpaper on a real home screen: Velatura's glide, Scia's water, saved choices carried over
+  home-test:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -191,16 +190,6 @@ jobs:
         with:
           name: banco
 
-      - name: Fold Widgets
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          R=repos/cerniera-studio/fold-widgets/releases
-          tag=$(gh api "$R?per_page=40" --jq "[.[] | select(.name | endswith(\"(${{ github.ref_name }})\"))] | sort_by(.tag_name | ltrimstr(\"build-\") | tonumber) | last | .tag_name // empty")
-          [ -z "$tag" ] && tag=$(gh api "$R?per_page=40" --jq '[.[] | select(.name | test("\\(") | not)] | sort_by(.tag_name | ltrimstr("build-") | tonumber) | last | .tag_name')
-          echo "Fold Widgets $tag" | tee posa.txt
-          curl -sfL -o FoldWidgets.apk "https://github.com/cerniera-studio/fold-widgets/releases/download/$tag/FoldWidgets.apk"
-
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -216,24 +205,24 @@ jobs:
           ram-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -skin 1968x2520
           disable-animations: true
-          script: bash tools/posa_test.sh
+          script: bash tools/home_test.sh
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: posa-${{ matrix.api }}
+          name: home-${{ matrix.api }}
           path: |
-            shot-posa-*.png
-            posa.txt
-            posa-crash.txt
-            posa-log.txt
+            shot-home-*.png
+            home.txt
+            home-crash.txt
+            home-log.txt
 
       - name: Drop empty files before attaching
         if: always()
         run: |
-          grep -E 'FoldWidgets|Solco|Banco|AccessibilityMan|WallpaperMan|AndroidRuntime|ANR' posa-all.txt > posa-log.txt || true
-          find . -maxdepth 1 -type f -name 'shot-posa-*.png' -size 0 -print -delete
-          mkdir -p out; for f in shot-posa-*.png posa.txt posa-log.txt; do [ -f "$f" ] && mv "$f" "out/a${{ matrix.api }}-$f"; done
+          grep -E 'Solco|Banco|AccessibilityMan|WallpaperMan|AndroidRuntime|ANR' home-all.txt > home-log.txt || true
+          find . -maxdepth 1 -type f -name 'shot-home-*.png' -size 0 -print -delete
+          mkdir -p out; for f in shot-home-*.png home.txt home-log.txt; do [ -f "$f" ] && mv "$f" "out/a${{ matrix.api }}-$f"; done
 
       - name: Attach to the release
         if: always()

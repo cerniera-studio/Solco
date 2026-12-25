@@ -19,29 +19,26 @@ import kotlin.math.sqrt
  *
  * Rings centre on the hinge: the left edge of the tall cover screen, the crease of the main one.
  *
- * Both screens, both ways round (12 Nov 2026). Orbita and Tronco answer to the hinge, which
+ * Both screens, both ways round (12 Nov 2026). Orbita answers to the hinge, which
  * stays where it is on the glass when the phone turns, so they are laid out the right way up for
  * the glass and then turned with it: on the cover held sideways, the hinge runs along the bottom
- * (or the top). Marea answers to gravity, so its water always fills from the bottom of the view.
+ * (or the top). Marea, Scia, Crinale and Deserto answer to gravity, so water and ground always lie at the foot of the view.
  */
 class Scene(
     val w: Int,
     val h: Int,
     val dp: Float,
     val style: Style,
-    private val rings: FloatArray,
     coverOverride: Boolean? = null,
-    /** Marea: the battery, 0 to 1, and whether it is charging (the only time its surface moves). */
+    /** Marea: the battery, 0 to 1, and whether it is charging (the only time its surface moves). On charge Scia's water never stops. */
     val level: Float = 1f,
-    charging: Boolean = false,
+    var charging: Boolean = false,
     /** The display's rotation (Surface.ROTATION_*), to tell which way a sideways surface was turned. */
     rotation: Int = 0,
-    /** The sky: the sun or moon that lights Deserto and Orma, and Notturno's night. */
+    /** The sky: the sun or moon that lights Scia, Crinale, Deserto and Orma, and Notturno's night. */
     sky: SkyState? = null,
-    /** The weather outside now: Deserto and Orma read its wind. */
+    /** The weather outside now: Scia, Deserto and Orma read its wind. */
     private val weather: Wx? = null,
-    /** Stagione: the year's daylight here, one value a day, and today. */
-    private val season: Season? = null,
     /** Sentiero: today's touches on this screen, as fractions of the upright glass (see [Trail]). */
     private val trail: FloatArray = FloatArray(0),
     /** Orma: today's steps, one value a minute from midnight (see [Steps]), and the minute it is now. */
@@ -49,8 +46,9 @@ class Scene(
     private val walkNow: Int = 0,
     /** Orma: the day, so each day's walk wanders its own way and keeps it all day. */
     private val walkDay: Long = 0L,
-    /** Tronco: each ring's day hour by hour, minutes of use (see [Growth.hours]); null keeps the old ring. */
-    private val ringHours: Array<FloatArray?> = emptyArray(),
+    /** Crinale: the last seven days, oldest first, minutes of use in each hour (see [Growth.week]); and the hour it is now. */
+    private val week: Array<FloatArray?> = emptyArray(),
+    private val weekNow: Float = 24f,
     /** Orma: how hard the real wind worked the sand in each of today's hours (see [Gusts]). */
     private val gusts: FloatArray = FloatArray(0),
 ) {
@@ -61,7 +59,7 @@ class Scene(
      * surface is a turned one; the display's rotation says which way. Tiles are never turned.
      */
     val quarter: Int = if (coverOverride != null || w <= h) 0 else if (rotation == 3) 3 else 1
-    private val turned = quarter != 0 && style != Style.MAREA && style != Style.DESERTO
+    private val turned = quarter != 0 && style != Style.MAREA && style != Style.DESERTO && style != Style.SCIA && style != Style.CRINALE
     /** The glass's own upright size, in which the hinge styles are laid out before turning. */
     private val gw: Int = if (turned) h else w
     private val gh: Int = if (turned) w else h
@@ -93,12 +91,9 @@ class Scene(
     private var lastX = 0f
     private var lastY = 0f
 
-    /** Deserto: whether the dune was lit from the left (the morning) and by night, so the renderer knows when to relight it. */
+    /** Deserto, Scia and Crinale: whether the ground was lit from the left (the morning) and by night, so the renderer knows when to relight it. */
     val litMorning: Boolean = (sky?.minutes ?: 600) < 720
     val atNight: Boolean = sky?.day == false
-    /** Stagione: how much of today's daylight the ray was filled to, so the renderer refills it as the day goes. */
-    var stagioneFill = -1f
-        private set
     /** Deserto: the light's height the dune was lit for, so the renderer relights it as the sun climbs or sinks. */
     val litAlt: Float = sky?.alt ?: -1f
     private val skyAt: SkyState? = sky
@@ -117,30 +112,34 @@ class Scene(
 
     /**
      * Indole (17 Dec 2026): each style's own fold. Orbita keeps the swirl round the hinge (it is the style
-     * that has rings to swirl) and Marea keeps it too, as Mechack chose not to change Marea. The other five
+     * that has rings to swirl) and Marea keeps it too, as Mechack chose not to change Marea. The others
      * fold by their own force; see [stir]. What a grain needs to know for its style's fold, laid with the
      * grain (so declared before [n]): [gp] its place in the gesture's order (0 to 1, or -1 to stay still),
      * and [ga], [gb], [gc] that style's vectors, in the upright glass, turned with [rv] when it moves.
      */
-    private val indole = style != Style.ORBITA && style != Style.MAREA
+    private val indole = style != Style.ORBITA && style != Style.MAREA && style != Style.SCIA
     private val gp = FloatArray(if (indole) cap else 0)
     private val ga = FloatArray(if (indole) cap else 0)
     private val gb = FloatArray(if (indole) cap else 0)
     private val gc = FloatArray(if (indole) cap else 0)
-    /** Tronco: the bark's radius, so the growth wave knows how far out the newest ring lies. */
-    private var troncoOuter = 1f
+    /** Scia: the sea, which moves its own grain; and Crinale's ridges. Null on every other style. */
+    var sea: Sea? = null
+        private set
+    private var ridges: Ridges? = null
 
     val n: Int = when (style) {
         Style.ORBITA -> genOrbita()
-        Style.TRONCO -> genTronco()
+        Style.CRINALE -> genCrinale()
         Style.MAREA -> genMarea()
-        Style.STAGIONE -> genStagione()
+        Style.SCIA -> genScia()
         Style.SENTIERO -> genSentiero()
         Style.DESERTO -> genDeserto()
         Style.ORMA -> genOrma()
     }.also { k ->
         if (turned) for (i in 0 until k) { val x = hx[i]; val y = hy[i]; hx[i] = sx(x, y); hy[i] = sy(x, y) }
     }
+
+    init { stow() }
 
     // ---- Marea: grain filled to the battery level, foam at the surface, sediment at the floor ----
     /** Where the surface lies at x: the level, with a slow swell along it. */
@@ -211,68 +210,47 @@ class Scene(
         return k
     }
 
-    // ---- Tronco: one ring per day, its width that day's use; the bark closes the newest ring ----
-    /**
-     * Since 28 Nov 2026 a ring's grain follows its day: across the ring from the inside out runs the
-     * day from midnight to midnight (today's, to now), and the grain is dense in the hours the phone
-     * was open and pale in the quiet ones, as a busy season lays dense wood. A fine line still closes
-     * each ring, so the rings read apart.
-     */
-    private fun wob(a: Float, rr: Float) =
-        1f + .028f * sin(3 * a + rr / (r * .2f)) + .018f * sin(7 * a + 1.7f) + .01f * sin(13 * a + rr / (r * .05f))
+    // ---- Crinale: the last seven days as seven ridges, today's nearest (see [Ridges]) ----
+    private fun genCrinale(): Int {
+        val rd = Ridges(w, h, dp, week, weekNow, lightRight = !litMorning)
+        ridges = rd
+        return rd.lay(cap, atNight, hx, hy, col, hash, gp)
+    }
 
-    private fun genTronco(): Int {
-        val days = if (rings.isEmpty()) floatArrayOf(.3f) else rings
-        val unit = r * .032f
-        var total = 1.2f
-        for (d in days) total += d
-        // Rings keep their natural size until a month's worth would overfill the screen
-        val sc = min(unit, r * .97f / total)
-        val edges = FloatArray(days.size + 1)
-        edges[0] = 1.2f * sc
-        for (i in days.indices) edges[i + 1] = edges[i] + days[i] * sc
-        val outer = edges[days.size]
-        val rr0 = outer * 1.06f
-        troncoOuter = outer
-        val rng = Rng(61)
-        var k = 0; var guard = 0
-        while (k < cap && guard < cap * 40) {
-            guard++
-            val a = rng.next() * 6.2832f
-            val rr = sqrt(rng.next()) * rr0
-            val wb = wob(a, rr)
-            val x = gcx + cos(a) * rr * wb; val y = gcy + sin(a) * rr * wb
-            if (x < 0f || y < 0f || x >= gw || y >= gh) continue
-            var dens: Float; var c: Int
-            if (rr < edges[0]) { dens = .55f; c = 2 }
-            else if (rr >= outer) { dens = .85f; c = 0 }
-            else {
-                var lo = 0; var hi = days.size
-                while (hi - lo > 1) { val m = (lo + hi) ushr 1; if (edges[m] <= rr) lo = m else hi = m }
-                val t = (rr - edges[lo]) / (edges[lo + 1] - edges[lo])
-                val hrs = if (rings.isEmpty()) null else ringHours.getOrNull(lo)
-                if (hrs != null && hrs.size == 24) {
-                    // Today's ring has only reached now; earlier rings span the whole day
-                    val span = if (lo == days.size - 1) (java.time.LocalTime.now().toSecondOfDay() / 3600f).coerceAtLeast(.5f) else 24f
-                    val hf = (t * span).coerceIn(0f, 23.999f)
-                    val h0 = hf.toInt(); val h1 = min(23, h0 + 1); val f = hf - h0
-                    var peak = 1f; for (v in hrs) if (v > peak) peak = v
-                    // Smoothly between hours, so the wood has no steps
-                    val use = ((hrs[h0] * (1f - f) + hrs[h1] * f) / peak).coerceIn(0f, 1f)
-                    val close = if (t > .94f) ((t - .94f) / .06f).pow(.7f) else 0f
-                    dens = .07f + .62f * use.pow(.8f) + .7f * close
-                    c = if (close > .3f || use > .7f) 0 else if (rng.next() < .8f) 1 else 2
-                } else {
-                    val late = if (t > .8f) ((t - .8f) / .2f).pow(.7f) else 0f
-                    dens = .10f + .85f * late
-                    c = if (late > .3f) 0 else if (rng.next() < .8f) 1 else 2
-                }
-            }
-            if (rng.next() > dens) continue
-            hx[k] = x; hy[k] = y; col[k] = c.toByte(); hash[k] = rng.next()
-            k++
+    /** Crinale at rest: the rock behind a nearer ridge waits off the glass. */
+    private fun stow() {
+        val rd = ridges ?: return
+        for (i in 0 until n) oy[i] = if (rd.hidden(gp[i])) Ridges.AWAY else 0f
+    }
+
+    // ---- Scia: the wake of light the sun or moon lays over open water (see [Sea]) ----
+    private fun genScia(): Int {
+        val se = Sea(w, h, dp, cover)
+        sea = se
+        se.blow(weather?.wind ?: 3f, weather?.dir ?: 250f, atOnce = true)
+        val rng = Rng(211)
+        // The stars first, so the sea's grains lie together at the end
+        var k = 0
+        var stars = (w / dp * h / dp * (if (atNight) .0016f else .0002f)).toInt()
+        while (stars-- > 0) {
+            val x = rng.next() * w; val y = rng.next() * (se.horizon - 8f * dp)
+            if (rng.next() < .8f * y / se.horizon) continue
+            hx[k] = x; hy[k] = y; hash[k] = rng.next(); col[k] = (if (rng.next() < .45f) 0 else 2).toByte(); k++
         }
+        k = se.lay(k, (cap * .84f).toInt(), hx, hy, col, hash, rng, w * side())
+        skyAt?.let { shine(it) }
         return k
+    }
+
+    /** Scia and Crinale: where across the view the sun or moon hangs, on the left before noon and the right after. */
+    private fun side() = if (litMorning) (if (style == Style.SCIA) .34f else .26f) else (if (style == Style.SCIA) .66f else .74f)
+
+    /** Scia: the light as it now stands. A thin moon lays less of it than a full one. */
+    fun shine(sky: SkyState) {
+        val se = sea ?: return
+        val d = disc(sky)
+        val moon = if (sky.day) 1f else .45f + .55f * (1f - cos(2 * PI * sky.phase).toFloat()) / 2f
+        se.light(d[0], d[1], if (sky.shown) moon else 0f)
     }
 
     // ---- Deserto: one great dune ----
@@ -418,96 +396,6 @@ class Scene(
         val s = deserSky
         if (s.isEmpty()) return h * .5f
         return s[(x / deserCell).toInt().coerceIn(0, s.size - 1)]
-    }
-
-    // ---- Stagione: the year's daylight, one ray a day, fanned from the hinge ----
-    /**
-     * Stagione (24 Nov 2026). One ray for each day of the year, fanned from the hinge, as long as
-     * that day's daylight here: the fan swells to midsummer and pinches at the winter solstice. On
-     * the cover the year runs top to bottom round the hinge on the left edge; on the main screen it
-     * goes once round the crease, January at the top. Days gone are dense, days to come faint, today's
-     * ray is the accent; a hair of bare sand marks each month. Each ray reaches its share of the way
-     * to the edge of the glass, so the year fills the screen whatever its shape.
-     *
-     * Today's ray fills as the real daylight passes (28 Nov 2026): at sunrise only its faint outline
-     * is laid, the accent climbs out from the hinge through the day, and at sunset the ray is whole.
-     */
-    private fun genStagione(): Int {
-        val se = season ?: Season.EVEN
-        val now = java.time.LocalTime.now().let { it.hour * 60 + it.minute }
-        val fill = if (season == null) 1f else se.passed(now)
-        stagioneFill = fill
-        val days = se.daylight
-        val nd = days.size.coerceAtLeast(1)
-        var most = 0f
-        for (d in days) if (d > most) most = d
-        if (most <= 0f) most = 1f
-        val share = FloatArray(nd) { days[it] / most }
-        val span = if (cover) 3.1416f else 6.2832f
-        val a0 = -1.5708f
-        val inner = 14f * dp
-        // Candidates are drawn only inside the fan: a day chosen by the area of its ray, then a
-        // point spread evenly over that ray's wedge (a sixth the work of trying the whole glass)
-        // Each ray's length, taken along its middle: within one day the edge of the glass moves by
-        // less than a grain, so a grain's density is settled before any trigonometry is done
-        val len = FloatArray(nd) { d ->
-            val ac = a0 + span * (d + .5f) / nd
-            inner + (reach(gcx, gcy, cos(ac), sin(ac)) * .93f - inner) * share[d]
-        }
-        val cum = FloatArray(nd)
-        var acc = 0f
-        for (d in 0 until nd) { val far = len[d] + 2f * dp; acc += far * far; cum[d] = acc }
-        val rng = Rng(101)
-        var k = 0; var guard = 0
-        while (k < cap && guard < cap * 40) {
-            guard++
-            val pick = rng.next() * acc
-            var lo = 0; var hi = nd - 1
-            while (lo < hi) { val m = (lo + hi) ushr 1; if (cum[m] < pick) lo = m + 1 else hi = m }
-            val d = lo
-            val fr = rng.next()
-            val rr = (len[d] + 2f * dp) * sqrt(rng.next())
-            if (rr < inner) continue
-            if (d != 0 && d in se.months && fr < .9f) continue
-            val t = rr / len[d]
-            val tip = rr > len[d] - 5f * dp
-            val across = 1f - abs(fr - .5f) * 2f
-            // Each day a fine ray with dark sand between, thinning towards the hinge where they crowd
-            val a2 = across * across; val a4 = a2 * a2
-            val spine = a4 * a4
-            val fade = .25f + .75f * t * sqrt(t)
-            val dens: Float; val c: Int
-            when {
-                d == se.today -> {
-                    // Lit as far as the day has gone; beyond that, the outline of a day to come
-                    if (rr <= inner + (len[d] - inner) * fill) { dens = .95f * (.4f + .6f * across * across); c = 1 }
-                    else { dens = .30f * spine * fade + (if (tip) .45f else 0f) * (.3f + .7f * across); c = 1 }
-                }
-                d < se.today -> { dens = .85f * spine * fade + (if (tip) .55f else 0f) * (.3f + .7f * across); c = if (tip || rng.next() < .85f) 0 else 2 }
-                else -> { dens = .30f * spine * fade + (if (tip) .30f else 0f) * (.3f + .7f * across); c = 2 }
-            }
-            if (rng.next() > dens) continue
-            val a = a0 + span * (d + fr) / nd
-            val x = gcx + cos(a) * rr; val y = gcy + sin(a) * rr
-            if (x < 0f || y < 0f || x >= gw || y >= gh) continue
-            hx[k] = x; hy[k] = y; col[k] = c.toByte(); hash[k] = rng.next()
-            // Indole: where this grain sits in the year, so the fan can open in the year's order
-            gp[k] = (d + fr) / nd; ga[k] = span
-            // Posa: how long this grain's ray is, so a lean can fade out by its tip
-            gb[k] = len[d]
-            k++
-        }
-        return k
-    }
-
-    /** How far from (x, y) along (ux, uy) the glass's edge lies. */
-    private fun reach(x: Float, y: Float, ux: Float, uy: Float): Float {
-        var t = 1e9f
-        if (ux > 1e-5f) t = min(t, (gw - x) / ux)
-        if (ux < -1e-5f) t = min(t, -x / ux)
-        if (uy > 1e-5f) t = min(t, (gh - y) / uy)
-        if (uy < -1e-5f) t = min(t, -y / uy)
-        return t
     }
 
     // ---- Orma: today's steps, a trail of footprints pressed into the sand ----
@@ -829,6 +717,16 @@ class Scene(
             val high = h * .10f + rad
             return floatArrayOf(x, ground - (ground - high).coerceAtLeast(0f) * sky.alt.coerceIn(0f, 1f) * .6f, rad)
         }
+        if (style == Style.SCIA || style == Style.CRINALE) {
+            // In the open sky, on the side the light comes from: just clear of the horizon as it rises, high at its highest
+            val rad = (if (cover) .07f else .055f) * min(w, h)
+            val x = w * side()
+            var ground = sea?.horizon ?: h.toFloat()
+            ridges?.let { for (i in -2..2) ground = min(ground, it.skyline(x + i * rad * .5f)) }
+            val low = ground - rad - (if (style == Style.SCIA) 3f else 12f) * dp
+            val high = h * .11f + rad
+            return floatArrayOf(x, low - (low - high).coerceAtLeast(0f) * sky.alt.coerceIn(0f, 1f).pow(.8f), rad)
+        }
         val rad = (if (cover) .21f else .11f) * min(w, h)
         val phi = Math.toRadians(-60.0 + 120.0 * sky.alt).toFloat()
         val ring = r * .30f
@@ -843,6 +741,17 @@ class Scene(
      * along the arc is the order of height in the real sky.
      */
     fun spark(p: Spark, sky: SkyState? = null): FloatArray {
+        if (style == Style.SCIA || style == Style.CRINALE) {
+            // Over open sky: from east on the left to west on the right, as high as each really stands
+            var x = w * (.08f + .84f * p.west)
+            val ground = (sea?.horizon ?: ridges?.skyline(x) ?: h * .5f) - 14f * dp
+            val y = ground - (ground - h * .09f) * p.alt.coerceIn(0f, 1f)
+            if (sky != null && sky.shown) {
+                val d = disc(sky); val clear = d[2] + 16f * dp
+                if (hypot(x - d[0], y - d[1]) < clear) x = d[0] + (if (x < d[0]) -clear else clear)
+            }
+            return floatArrayOf(x, y, SparkPainter.width(p.size, dp))
+        }
         val phi = Math.toRadians(-60.0 + 120.0 * p.alt).toFloat()
         var ring = r * (.22f + .18f * p.west)
         // Never on the moon: a spark that would sit on the disc moves out along its ray, clear of it
@@ -922,17 +831,19 @@ class Scene(
             if (creaseUpright) { ox[i] = across; oy[i] = lift } else { ox[i] = 0f; oy[i] = across }
         }
         if (done) { rising = false; risen = 1f; ox.fill(0f, 0, n); oy.fill(0f, 0, n) }
+        ridges?.let { for (i in 0 until n) if (it.hidden(gp[i])) oy[i] = Ridges.AWAY }
     }
 
     /**
      * The fold. [dir] is 1 for opening, -1 for closing. A fast fold with Concentrato on empties the grain
      * for a moment. Orbita and Marea: a tangential push along the swing, outer grain first and furthest.
-     * The other five play their own fold (Indole, below).
+     * On Scia a swell parts from the hinge. The others play their own fold (Indole, below).
      */
     fun stir(dir: Int, fast: Boolean, concentrato: Boolean, now: Long, depth: Float = .75f, linger: Float = .95f) {
         if (rising) return
         empty = if (fast && concentrato) depth else 0f
         decay = linger
+        sea?.let { it.wake(Sea.LOOK); it.fold(dir > 0, fast, if (creaseUpright) creaseAt else w / 2f, level = !creaseUpright); return }
         if (indole && n > 0) { foldStart(dir, fast, now); return }
         val k0 = (if (fast) 7.5f else 4.2f) * dp * dir
         val spread = if (fast) 260f else 520f
@@ -945,16 +856,13 @@ class Scene(
 
     // ---- Indole: each style's own fold (17 Dec 2026) ----
     /**
-     * Five styles fold by their own force rather than Orbita's swirl. Each is a short gesture, played out
+     * Four styles fold by their own force rather than Orbita's swirl. Each is a short gesture, played out
      * grain by grain from where it lies, that comes to rest exactly as built; opening and closing run
      * opposite ways, and a fast fold is quicker and bolder. Nothing runs after it.
-     * - **Stagione:** the fan opens. The year starts gathered on one ray, as a closed fan's ribs lie on
-     *   the first, and the days are drawn out in order behind the leading ray: January to December on
-     *   opening, December back to January on closing.
+     * - **Crinale:** the week rises. Each ridge comes up out of its own level ground, the oldest day first on
+     *   opening and today first on closing, and hides whatever stands behind it on the way (see [Ridges.rise]).
      * - **Deserto:** the swing leaves a lip of sand on the crest by the summit, and it breaks and runs down
      *   the face as a tongue: the middle first, the deepest grain furthest, landing with a soft give.
-     * - **Tronco:** a growth wave. Each ring swells in turn from the core out to the bark on opening, the
-     *   newest ring (still growing) swelling most; on closing the rings draw in from the bark to the core.
      * - **Orma:** the walk is replayed. Each print is pressed again in the order it was walked, its sand
      *   pushed out to the rim and settling back; closing walks it back from now to the morning. Before
      *   the day's first steps, a breath runs up the untouched ripples the way the walk will come.
@@ -977,9 +885,8 @@ class Scene(
         folding = true; foldT0 = now; foldDir = if (dir < 0) -1 else 1; foldFast = fast
         kick.fill(0f, 0, n); vx.fill(0f, 0, n); vy.fill(0f, 0, n); ox.fill(0f, 0, n); oy.fill(0f, 0, n); pressed = false
         foldEnd = when (style) {
-            Style.STAGIONE -> (if (fast) FAN_FAST else FAN) + 140f
+            Style.CRINALE -> 1e9f // until the last ridge stands
             Style.DESERTO -> desertoSlip(fast)
-            Style.TRONCO -> (if (fast) GROW_FAST else GROW) + (if (fast) RING_FAST else RING) * 1.6f + 80f
             Style.ORMA -> (if (fast) WALK_FAST else WALK) + STEP * 1.25f + 60f
             Style.SENTIERO -> (if (fast) RAKE_FAST else RAKE) + TINES + 80f
             else -> 0f
@@ -1035,26 +942,7 @@ class Scene(
         }
         val open = foldDir > 0
         when (style) {
-            Style.STAGIONE -> {
-                // The leading ray's share of the year, easing out as a fan does when it is flicked open
-                val tt = ((el - 40f) / (if (foldFast) FAN_FAST else FAN)).coerceIn(0f, 1f)
-                val e = 1f - (1f - tt).let { it * it * it }
-                val soft = .035f
-                for (i in 0 until n) {
-                    val yr = gp[i]
-                    // Every day after the leading ray lies gathered on it; the ribs nearest it lag a hair
-                    val f = e * (1f + 2.2f * soft) - hash[i] * .01f
-                    val pos = if (open) yr else 1f - yr
-                    val hh = (.5f + .5f * (f - pos) / soft).coerceIn(0f, 1f)
-                    val lies = (f + (pos - f) * hh - soft * hh * (1f - hh)).coerceAtLeast(0f)
-                    val target = if (open) lies else 1f - lies
-                    val turn = (target - yr) * ga[i]
-                    if (turn == 0f) { ox[i] = 0f; oy[i] = 0f; continue }
-                    val c = cos(turn); val sn = sin(turn)
-                    val dx = hx[i] - cx; val dy = hy[i] - cy
-                    ox[i] = dx * c - dy * sn - dx; oy[i] = dx * sn + dy * c - dy
-                }
-            }
+            Style.CRINALE -> if (ridges?.rise(el, open, foldFast, n, hx, hy, gp, oy) != true) { folding = false; stow() }
             Style.DESERTO -> {
                 for (i in 0 until n) {
                     val at = gp[i]
@@ -1066,26 +954,6 @@ class Scene(
                     val e = 1f + (SLIP_GIVE + 1f) * u * u * u + SLIP_GIVE * u * u
                     oy[i] = ga[i] * (1f - e)
                     ox[i] = gb[i] * e * (1f - e) * 4f
-                }
-            }
-            Style.TRONCO -> {
-                val across = if (foldFast) GROW_FAST else GROW
-                val ring = if (foldFast) RING_FAST else RING
-                val amp = (if (foldFast) 5.5f else 3.6f) * dp * (if (open) 1f else -1f)
-                val outer = troncoOuter * 1.04f
-                for (i in 0 until n) {
-                    val dx = hx[i] - cx; val dy = hy[i] - cy
-                    val rr = hypot(dx, dy)
-                    val rho = (rr / outer).coerceIn(0f, 1.1f)
-                    val front = (if (open) rho else 1.1f - rho) / 1.1f * across
-                    val ph = (el - front - hash[i] * 40f) / ring
-                    if (ph <= 0f || ph >= 1.6f) { ox[i] = 0f; oy[i] = 0f; continue }
-                    val g = if (ph < 1f) sin(PI.toFloat() * ph) else -.18f * sin(PI.toFloat() * (ph - 1f) / .6f)
-                    // The newest ring, still growing, swells most
-                    val bark = ((rho - .84f) / .16f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
-                    val a = amp * (.55f + .45f * rho) * (1f + 1.3f * bark) * g
-                    val k = if (rr < 1f) 0f else a / rr
-                    ox[i] = dx * k; oy[i] = dy * k
                 }
             }
             Style.ORMA -> {
@@ -1141,6 +1009,12 @@ class Scene(
 
     /** A finger: grain yields under it and is dragged a little with it; neighbours follow. */
     fun touch(x: Float, y: Float, down: Boolean) {
+        sea?.let {
+            // The water: a ring runs out from where the finger lands, and another every 26 dp it is drawn along
+            if (down && !rising && (!pressed || hypot(x - lastX, y - lastY) > 26f * dp)) { it.touch(x, y); it.wake(Sea.LOOK); lastX = x; lastY = y }
+            pressed = down && !rising
+            return
+        }
         if (rising || folding) { pressed = false; return }
         if (orbita) {
             if (!down) { bowHeld = false; pressed = false; return }
@@ -1165,38 +1039,6 @@ class Scene(
         pressed = true; lastX = x; lastY = y
     }
 
-    // ---- Posa: the grain at rest round the home screen's widgets (20 Dec 2026) ----
-    /** Whether this style settles round widgets: the two Mechack chose from the preview. */
-    val settles = style == Style.TRONCO || style == Style.STAGIONE
-    /** Where each grain's spring rests, off its home; null while every grain rests at home. */
-    private var restX: FloatArray? = null
-    private var restY: FloatArray? = null
-    /** The places it is resting round, and whether it is still on its way there. */
-    @Volatile var posed: List<PosaRules.Box> = emptyList()
-        private set
-    var posing = false
-        private set
-
-    /** Each grain's resting offset round [boxes]. Reads only what was laid, so any thread may ask. */
-    fun rests(boxes: List<PosaRules.Box>): Pair<FloatArray, FloatArray>? {
-        if (!settles || boxes.isEmpty() || n == 0) return null
-        val x = FloatArray(n); val y = FloatArray(n)
-        if (style == Style.TRONCO) PosaRules.knot(hx, hy, n, cx, cy, dp, boxes, x, y)
-        else PosaRules.part(hx, hy, n, cx, cy, dp, gb, boxes, x, y)
-        return x to y
-    }
-
-    /** Rest round [boxes] at the offsets [to] from now on. [atOnce]: be there already, with no movement. */
-    fun pose(boxes: List<PosaRules.Box>, to: Pair<FloatArray, FloatArray>?, atOnce: Boolean) {
-        posed = boxes; restX = to?.first; restY = to?.second
-        if (atOnce) {
-            posing = false
-            if (rising || folding) return
-            vx.fill(0f); vy.fill(0f)
-            if (to == null) { ox.fill(0f); oy.fill(0f) } else { to.first.copyInto(ox); to.second.copyInto(oy) }
-        } else posing = true
-    }
-
     /**
      * One frame of a soft spring home, with a touch of give, because grain is soft. Returns true
      * while anything still moves; when it returns false the caller stops drawing.
@@ -1206,10 +1048,16 @@ class Scene(
         last = now
         if (rising) { settle(now); if (!rising) last = 0L; return true }
         if (folding) { fold(now); if (!folding) last = 0L; return true }
+        sea?.let {
+            val under = it.step(dt * .01667f, charging)
+            if (empty > 0f) { empty *= decay.pow(dt); if (empty < .01f) empty = 0f }
+            if (!under && empty == 0f) last = 0L
+            return under || empty > 0f
+        }
         val k = .010f * dt
         val damp = .915f.pow(dt)
         var energy = 0f
-        val px = restX; val py = restY
+        val behind = ridges != null
         // Orbita's bow: its strength and centre ease towards the finger, never jumping
         val bowing = orbita && (bowHeld || bow > .002f)
         var bowF = 0f; var bowR2 = 1f; var bowRf = 0f
@@ -1235,7 +1083,8 @@ class Scene(
                 }
                 energy = 1f
             }
-            var tx = if (px != null) px[i] else 0f; var ty = if (py != null) py[i] else 0f
+            var tx = 0f; var ty = 0f
+            if (behind && gp[i] >= Ridges.HIDDEN) continue
             if (bowF > 0f) {
                 val dx = hx[i] - bowX; val dy = hy[i] - bowY
                 val d2 = dx * dx + dy * dy
@@ -1271,7 +1120,7 @@ class Scene(
             }
         }
         val moving = energy > .01f * dp || pressed || empty > 0f || breathing
-        if (!moving) { last = 0L; posing = false }
+        if (!moving) last = 0L
         return moving
     }
 
@@ -1294,17 +1143,9 @@ class Scene(
         /** How far a grain gives past home before settling (a back ease's overshoot, kept small). */
         const val RISE_GIVE = .4f
 
-        /** Indole's timings, in ms. Stagione: the fan from first ray to last. */
-        const val FAN = 1150f
-        const val FAN_FAST = 720f
-        /** Deserto: how long the lip holds before it breaks, and the landing's give. */
+        /** Indole's timings, in ms. Deserto: how long the lip holds before it breaks, and the landing's give. */
         const val SLIP_HOLD = 70f
         const val SLIP_GIVE = .22f
-        /** Tronco: the wave from core to bark, and how long each ring takes to swell and settle. */
-        const val GROW = 950f
-        const val GROW_FAST = 620f
-        const val RING = 420f
-        const val RING_FAST = 320f
         /** Orma: the day's walk, first print to last, and one footfall. */
         const val WALK = 1500f
         const val WALK_FAST = 950f

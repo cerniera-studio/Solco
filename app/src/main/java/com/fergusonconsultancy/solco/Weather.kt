@@ -8,7 +8,7 @@ import java.net.URL
 /**
  * The weather outside now: precipitation (mm in the last hour), snowfall (cm), the WMO weather code,
  * cloud cover (%), wind at 10 m (m/s) and the direction it blows from (degrees). [today] is the rain
- * fallen here since midnight, mm. Deserto and Orma read the wind (Deserto's plume stays down in rain);
+ * fallen here since midnight, mm. Scia, Deserto and Orma read the wind (Deserto's plume stays down in rain);
  * the rest is still read and stored so the reading keeps its shape.
  */
 data class Wx(
@@ -26,7 +26,7 @@ data class Wx(
 /**
  * The weather's source (24 Nov 2026): Open-Meteo's current conditions for the sky's place, the same
  * no-key service Cielo reads. Asked only while the wallpaper (or Settings' preview) is on screen, for
- * Velatura's cloud on every style and for Deserto's and Orma's wind, at most every 20 minutes (the
+ * Velatura's cloud on every style and for Scia's, Deserto's and Orma's wind, at most every 20 minutes (the
  * service updates every 15), and kept on the phone so a fold never waits for the network. Nothing is sent but the place's latitude and longitude, rounded to two places.
  */
 object Weather {
