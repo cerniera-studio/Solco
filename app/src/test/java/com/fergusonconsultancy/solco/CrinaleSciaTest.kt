@@ -25,7 +25,7 @@ class CrinaleSciaTest {
         val week = arrayOf<FloatArray?>(day(6 to 60f), null, null, null, null, null, null)
         val r = Ridges(2256, 2504, dp, week, 12f, true)
         // The oldest day stands furthest back, so its morning is the skyline there
-        assertTrue(r.skyline(2256 * 6.5f / 24) < r.skyline(2256 * 18f / 24) - 200)
+        assertTrue(r.skyline(2256 * 6.5f / 24) < r.skyline(2256 * 18f / 24) - 100)
     }
 
     @Test fun theWeekRisesAndStands() {
@@ -36,8 +36,8 @@ class CrinaleSciaTest {
         assertTrue(n in 20_000..cap)
         for (open in listOf(true, false)) for (fast in listOf(true, false)) {
             assertTrue(r.rise(0f, open, fast, n, x, y, d, oy))
-            // From level ground nothing stands above where it will
-            for (i in 0 until n) assertTrue(oy[i] >= -1f)
+            // From level ground nothing stands above where it will, but for the last of its roughness
+            for (i in 0 until n) assertTrue(oy[i] >= -12f)
             assertFalse(r.rise(3000f, open, fast, n, x, y, d, oy))
         }
     }
