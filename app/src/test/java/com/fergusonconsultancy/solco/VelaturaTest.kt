@@ -52,7 +52,7 @@ class VelaturaTest {
     }
 
     @Test fun theDiscOfGrain() {
-        assertEquals(5, Style.values().count { it.sandDisc })
+        assertEquals(3, Style.values().count { it.sandDisc })
         for (i in 1..10) {
             val e = VelaturaRules.ease(i / 10f)
             // Nothing of the style's grain is left to show through the middle once the smooth disc starts to go

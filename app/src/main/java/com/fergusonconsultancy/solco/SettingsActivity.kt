@@ -44,10 +44,8 @@ class SettingsActivity : Activity() {
     private lateinit var styleNote: TextView
     private lateinit var placeRow: Row
     private lateinit var placeValue: TextView
-    private lateinit var troncoCard: View
-    private lateinit var posaCard: View
-    private lateinit var posaRow: Row
-    private lateinit var troncoCount: TextView
+    private lateinit var ridgeCard: View
+    private lateinit var ridgeTime: TextView
     private lateinit var ormaCard: View
     private lateinit var ormaRow: Row
     private lateinit var ormaValue: TextView
@@ -161,17 +159,12 @@ class SettingsActivity : Activity() {
             screen.add(styleRow, if (r > 0) px(14) else 0)
         }
 
-        // Tronco's record, only when Tronco is chosen
-        troncoCount = endValue("", Kit.CHAMPAGNE)
-        troncoCard = Card(this).apply {
-            row(Row(this@SettingsActivity, "Rings so far", "One a day, from the day Solco was first set. Today's is still growing.", troncoCount))
+        // Crinale's record, only when Crinale is chosen
+        ridgeTime = endValue("", Kit.CHAMPAGNE)
+        ridgeCard = Card(this).apply {
+            row(Row(this@SettingsActivity, "Today's ridge", "Rises in the hours the phone is unfolded, with the six days before it behind. Kept on the phone.", ridgeTime))
         }
-        screen.add(troncoCard, px(16))
-
-        // Posa (20 Dec 2026), only for the two styles that settle: on unless turned off, and what it is waiting for
-        posaRow = Row(this, "Settles round your widgets", "", Toggle(this, Posa.on(this)) { Posa.setOn(this, it); syncPosa() })
-        posaCard = Card(this).apply { row(posaRow) }
-        screen.add(posaCard, px(16))
+        screen.add(ridgeCard, px(16))
 
         // Orma's steps, only when Orma is chosen: allow the counter, then today's count and what a print stands for
         ormaValue = endValue("", Kit.CHAMPAGNE)
@@ -238,8 +231,7 @@ class SettingsActivity : Activity() {
         window.decorView.setBackgroundColor(Kit.GROUND)
         stage.record(root, preview, action)
         syncWeek()
-        syncTronco()
-        syncPosa()
+        syncRidge()
         syncOrma()
     }
 
@@ -254,8 +246,7 @@ class SettingsActivity : Activity() {
         showPlace()
         if (Sky.hasLocation(this)) Sky.follow(this) { moved -> showPlace(); if (moved) repaintAll() }
         syncWeek()
-        syncTronco()
-        syncPosa()
+        syncRidge()
         syncOrma()
         fillDiag()
     }
@@ -376,8 +367,7 @@ class SettingsActivity : Activity() {
         finishTiles.forEach { (_, t) -> t.refresh(t.chosen, true) }
         styleName.text = s.title
         styleNote.text = s.note
-        syncTronco()
-        syncPosa()
+        syncRidge()
         syncOrma()
         // Orma needs the step counter: ask the first time it is chosen
         if (s == Style.ORMA && !Steps.allowed(this) && Steps.sensor(this) != null) askSteps()
@@ -420,8 +410,7 @@ class SettingsActivity : Activity() {
         styleName.text = s.title
         styleNote.text = s.note
         syncWeek()
-        syncTronco()
-        syncPosa()
+        syncRidge()
         syncOrma()
         preview.rebuild()
     }
@@ -464,26 +453,10 @@ class SettingsActivity : Activity() {
         preview.rebuild()
     }
 
-    private fun syncTronco() {
-        val on = Prefs.shownStyle(this) == Style.TRONCO
-        troncoCard.visibility = if (on) View.VISIBLE else View.GONE
-        if (on) { val n = Growth.days(this); troncoCount.text = if (n == 1) "1 day" else "$n days" }
-    }
-
-    private fun syncPosa() {
-        val s = Prefs.shownStyle(this)
-        val on = s == Style.TRONCO || s == Style.STAGIONE
-        posaCard.visibility = if (on) View.VISIBLE else View.GONE
-        if (!on) return
-        val how = if (s == Style.TRONCO) "Rings rise past each Cerniera widget like wood past a knot, and keep their width."
-            else "Rays part round each Cerniera widget and close by their tips, and keep their length."
-        val seen = Posa.read(this, 0, 0)
-        posaRow.setSub(when {
-            !Posa.on(this) -> how
-            seen == null -> "$how Needs the latest Fold Widgets on this phone."
-            !seen.live -> "$how Waiting for Live mode, which is off in Fold Widgets."
-            else -> how
-        })
+    private fun syncRidge() {
+        val on = Prefs.shownStyle(this) == Style.CRINALE
+        ridgeCard.visibility = if (on) View.VISIBLE else View.GONE
+        if (on) { val m = Growth.today(this); ridgeTime.text = if (m < 60) "$m min" else "${m / 60} h ${m % 60} min" }
     }
 
     private fun syncOrma() {
@@ -505,7 +478,7 @@ class SettingsActivity : Activity() {
                     val dp = resources.displayMetrics.density
                     Thread {
                         val per = runCatching {
-                            Scene(b.width(), b.height(), dp, Style.ORMA, FloatArray(0), walk = Steps.today(this),
+                            Scene(b.width(), b.height(), dp, Style.ORMA, walk = Steps.today(this),
                                 walkNow = Steps.nowMinute(), walkDay = java.time.LocalDate.now().toEpochDay()).perPrint
                         }.getOrDefault(100)
                         runOnUiThread { if (Prefs.shownStyle(this) == Style.ORMA && Steps.allowed(this)) say(per) }
@@ -536,10 +509,8 @@ class SettingsActivity : Activity() {
             "Drawn on the main screen: " + (Gpu.get(this, "drew_main") ?: "never"),
             "GPU: " + (Gpu.get(this, "gpu") ?: "not seen yet"),
             "GPU problem: " + (Gpu.get(this, "gl_error") ?: "none"),
-            "Widgets seen: " + Posa.read(this, windowManager.currentWindowMetrics.bounds.width(), windowManager.currentWindowMetrics.bounds.height()).let {
-                if (it == null) "Fold Widgets can't say" else if (!it.live) "Live mode off" else "${it.places.size} on this screen's last page" },
             "Cloud over ${Sky.place.name}: " + Velatura.describe(this),
-            "Tronco record began: " + Growth.start(this),
+            "Crinale record began: " + Growth.start(this),
             "Step counter: " + (if (Steps.sensor(this) == null) "absent" else if (Steps.allowed(this)) "allowed, ${Steps.count(this)} steps today" else "present, not allowed"),
             "Version: $version",
         ).joinToString("\n")
@@ -561,10 +532,9 @@ class SettingsActivity : Activity() {
         val DOCTRINE_NOTES = listOf(
             "One body of grain" to "The grain is one body: a finger pushes the grain under it, and the grain around it yields and follows, then everything springs home.",
             "A fast fold" to "A fast fold leaves the bands emptier for a moment, so only the swing's trajectory reads; they fill back in as the grain settles.",
-            "Nothing to press" to "Nothing on the wallpaper is a control. The sun or moon, the battery's tide and the day's ring are read from the grain itself.",
-            "Round your widgets" to "In Tronco and Stagione the grain settles round Cerniera's widgets when a page comes to rest, and flows home on a page without them. The day's rings keep their width and the year's rays their length. It needs Live mode in Fold Widgets.",
+            "Nothing to press" to "Nothing on the wallpaper is a control. The sun or moon, the battery's tide and the day's ridge are read from the grain itself.",
             "Under the cloud" to "The sun and moon wear the cloud that is really over you: a thin veil softens them, an overcast greys them and all but hides the planets, and they lift when it clears. While Solco is on screen it asks Open-Meteo at most every 20 minutes, sending only your place to about a kilometre.",
-            "Nothing moves at rest" to "Frames are drawn only when a fold, a finger, a page, the minute, the battery, the weather or a step moves something.",
+            "Nothing moves at rest" to "Frames are drawn only when a fold, a finger, the minute, the battery, the weather or a step moves something. Scia is the exception: its water flows while you're looking, then slows to stillness, and runs on while the phone charges.",
         )
     }
 }

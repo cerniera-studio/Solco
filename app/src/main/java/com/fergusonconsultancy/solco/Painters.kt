@@ -48,6 +48,12 @@ object Backdrop {
  * like light on a curved surface.
  */
 object DiscPainter {
+    /** The sun's or moon's own colour under the cloud, and so the colour of the light it lays on Scia's water. */
+    fun light(f: Finish, day: Boolean, veil: Float, tint: Boolean): Int {
+        val own = VelaturaRules.glaze(if (day) f.discDay else f.discNight, f.ground, VelaturaRules.ease(veil), day)
+        return if (tint) Copertina.disc(own, day) else own
+    }
+
     /** [tint]: the live wallpaper and its preview take Copertina's colours; the Settings tiles never do. */
     /**
      * [veil]: Velatura, the real cloud over the disc, 0 clear to 1 overcast. The colour greys and sinks towards
@@ -80,8 +86,7 @@ object DiscPainter {
                     floatArrayOf(0f, edge * .97f, edge, edge + (1f - edge) * .35f, 1f), Shader.TileMode.CLAMP)
             })
         }
-        val own = VelaturaRules.glaze(if (sky.day) f.discDay else f.discNight, f.ground, e, sky.day)
-        val col = if (tint) Copertina.disc(own, sky.day) else own
+        val col = light(f, sky.day, veil, tint)
         val grained = sand && e > 0f
         if (e > 0f && !grained) {
             // The light the cloud scatters, falling away softly from the rim
@@ -245,7 +250,7 @@ class ScenePainter {
 
     fun draw(cv: Canvas, s: Scene, f: Finish, back: Bitmap, disc: Bitmap?, dx: Float, dy: Float, dot: Float,
              sparks: List<FloatArray> = emptyList(), spark: Bitmap? = null, tint: Boolean = false,
-             was: Bitmap? = null, k: Float = 1f, seen: Float = 1f) {
+             was: Bitmap? = null, k: Float = 1f, seen: Float = 1f, light: Int = f.discDay) {
         // Alba: while the grain rises, the grooves and the sun come up from the bare ground
         val up = s.risen
         val veil = if (up < 1f) veilPaint.apply { alpha = (up * 255).toInt() } else null
@@ -254,7 +259,8 @@ class ScenePainter {
         if (buf[0].size < s.n * 2) buf = Array(6) { FloatArray(s.n * 2) }
         cnt.fill(0)
         val e = s.empty
-        for (i in 0 until s.n) {
+        val se = s.sea
+        for (i in 0 until (se?.from ?: s.n)) {
             val faded = e > 0f && s.hash[i] < e + .04f
             val bi = s.col[i] * 2 + (if (faded) 1 else 0)
             buf[bi][cnt[bi]++] = s.hx[i] + s.ox[i]
@@ -266,6 +272,7 @@ class ScenePainter {
             paint.color = withAlpha(if (tint) Copertina.grain(f, bi / 2) else f.grain[bi / 2], f.grainA * (if (bi % 2 == 1) .25f else 1f))
             cv.drawPoints(buf[bi], 0, cnt[bi], paint)
         }
+        if (se != null) water(cv, s, se, f, light, up)
         if (k < 1f) {
             // Velatura: the glaze thickening or lifting, from the disc it [was] to the disc it is ([k] of the way)
             val half = max(was?.width ?: 0, disc?.width ?: 0) / 2f
@@ -279,6 +286,36 @@ class ScenePainter {
             val hw = p[2] / 2f
             sparkPaint.alpha = (up.coerceIn(0f, 1f) * seen * 255).toInt()
             cv.drawBitmap(spark, null, RectF(p[0] - hw, p[1] - hw, p[0] + hw, p[1] + hw), sparkPaint)
+        }
+    }
+
+    // Scia: the sea by the processor, its grains gathered into sixteen steps of light and drawn a step at a time
+    private var sx = FloatArray(0)
+    private var sy = FloatArray(0)
+    private var lum = FloatArray(0)
+    private val steps = 16
+    private var pts = Array(steps) { FloatArray(0) }
+    private val held = IntArray(steps)
+
+    private fun water(cv: Canvas, s: Scene, se: Sea, f: Finish, light: Int, up: Float) {
+        if (lum.size < s.n) { sx = FloatArray(s.n); sy = FloatArray(s.n); lum = FloatArray(s.n) }
+        se.paint(s.hx, s.hy, sx, sy, lum)
+        held.fill(0)
+        val e = s.empty; val u = up.coerceIn(0f, 1f)
+        for (i in se.from until se.to) {
+            val l = lum[i] * (if (e > 0f && s.hash[i] < e + .04f) .25f else 1f)
+            val b = (l * (steps - 1) / 1.2f).toInt().coerceIn(0, steps - 1)
+            if (held[b] + 2 > pts[b].size) pts[b] = pts[b].copyOf(max(1024, pts[b].size * 2))
+            pts[b][held[b]++] = s.hx[i] + s.ox[i] + sx[i] * u
+            pts[b][held[b]++] = s.hy[i] + s.oy[i] + sy[i] * u
+        }
+        val grain = Copertina.grain(f, 2)
+        for (b in 0 until steps) {
+            if (held[b] == 0) continue
+            val l = (b + .5f) * 1.2f / (steps - 1); val g = Sea.gilt(l)
+            fun ch(sh: Int) = ((((grain shr sh) and 0xFF) * (1f - g) + ((light shr sh) and 0xFF) * g) * max(1f, l)).toInt().coerceIn(0, 255)
+            paint.color = withAlpha((ch(16) shl 16) or (ch(8) shl 8) or ch(0), min(l, 1f) * (f.grainA + (1f - f.grainA) * g) * u)
+            cv.drawPoints(pts[b], 0, held[b], paint)
         }
     }
 }

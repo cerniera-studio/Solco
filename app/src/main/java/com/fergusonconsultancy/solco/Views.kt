@@ -130,12 +130,10 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         val dp = resources.displayMetrics.density
         val (lvl, chg) = Power.read(context)
         val sky = Sky.now(Prefs.notturno(context), Notturno.previewAt).also { this.sky = it }
-        val rg = if (style == Style.TRONCO) Growth.rings(context) else FloatArray(0)
-        val s = Scene(width, height, dp, style, rg, level = lvl, charging = chg, rotation = rotation,
-            ringHours = if (style == Style.TRONCO) Growth.hours(context, rg.size) else emptyArray(),
+        val s = Scene(width, height, dp, style, level = lvl, charging = chg, rotation = rotation,
+            week = if (style == Style.CRINALE) Growth.week(context) else emptyArray(), weekNow = Ridges.now(),
             sky = sky,
             weather = if (style.readsWeather) Weather.now(context) else null,
-            season = if (style == Style.STAGIONE) Seasons.now() else null,
             trail = if (style == Style.SENTIERO) Trail.points(context, FoldWatch.tall(width, height)) else FloatArray(0),
             // Orma: today's steps so far; before any are counted, the sample day, so the style can be seen
             walk = if (style == Style.ORMA) ormaWalk(context) else FloatArray(0),
@@ -143,7 +141,12 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
             walkDay = java.time.LocalDate.now().toEpochDay(),
             gusts = if (style == Style.ORMA) (if (Steps.count(context) == 0) Gusts.sample() else Gusts.today(context)) else FloatArray(0))
         // A fresh reading if one is due: Deserto and Orma are laid again for the wind; on any style the cloud glides over
-        if (Weather.wanted(context, style) && Weather.due(context)) Weather.fetch(context) { post { if (Prefs.shownStyle(context).readsWeather) rebuild() else cloud() } }
+        if (Weather.wanted(context, style) && Weather.due(context)) Weather.fetch(context) { post {
+            // Scia takes the wind up as it runs; Deserto and Orma are laid again for it
+            val se = scene?.sea
+            if (se != null) { Weather.now(context)?.let { se.blow(it.wind, it.dir, atOnce = false) }; cloud() }
+            else if (Prefs.shownStyle(context).readsWeather) rebuild() else cloud()
+        } }
         back?.recycle(); disc?.recycle(); spark?.recycle(); was?.recycle()
         was = null; glazeAt = 0L; showing = 0
         veil = Velatura.veil(context)
@@ -153,6 +156,7 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         disc = if (sky.shown) DiscPainter.paint(finish, sky, Prefs.luna(context), dpos[2], dp, tint = true, veil = veil, sand = style.sandDisc) else null
         sparks = sky.sparks.map { s.spark(it, sky) }
         spark = if (sparks.isNotEmpty()) SparkPainter.paint(finish) else null
+        s.sea?.wake(Sea.LOOK)
         scene = s
         invalidate()
     }
@@ -181,10 +185,15 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         val gone = SystemClock.uptimeMillis() - glazeAt
         val gliding = glazeAt > 0L && gone < Velatura.GLIDE
         val k = if (gliding) VelaturaRules.ease(gone.toFloat() / Velatura.GLIDE) else 1f
+        // Scia's wake thins and greys as the glaze glides over its light; under Show me's stand-in sun, it is the sun's
+        val v = wasVeil * (1f - k) + veil * k
+        s.sea?.veil = v
         painter.draw(canvas, s, finish, b, disc, dpos[0], dpos[1], max(1f, s.dp * 1.05f), sparks, spark, tint = true,
-            was = was, k = k, seen = VelaturaRules.spark(wasVeil) * (1f - k) + VelaturaRules.spark(veil) * k)
+            was = was, k = k, seen = VelaturaRules.spark(wasVeil) * (1f - k) + VelaturaRules.spark(veil) * k,
+            light = DiscPainter.light(finish, sky?.day != false, v, tint = true))
         if (moving || gliding) postInvalidateOnAnimation()
-        else whenStill?.let { f -> whenStill = null; post { f() } }
+        // Scia's water runs on, so there the show is over once its swells have passed
+        if ((!moving || s.sea?.quiet == true && !s.rising && s.empty == 0f) && !gliding) whenStill?.let { f -> whenStill = null; post { f() } }
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -251,14 +260,12 @@ fun ormaWalk(c: Context): FloatArray = if (Steps.count(c) > 0) Steps.today(c) el
 /** A still of a style in a finish, as a miniature of the cover screen, for the tiles. */
 fun paintStill(c: Context, cv: Canvas, w: Int, h: Int, style: Style, f: Finish) {
     val dp = c.resources.displayMetrics.density * .5f
-    val rings = if (style == Style.TRONCO) Growth.sample(30) else FloatArray(0)
     val sky = Sky.now(Prefs.notturno(c), Notturno.previewAt)
-    val s = Scene(w, h, dp, style, rings, coverOverride = true, level = Power.read(c).first,
-        ringHours = if (style == Style.TRONCO) Growth.sampleHours(rings.size) else emptyArray(),
+    val s = Scene(w, h, dp, style, coverOverride = true, level = Power.read(c).first,
+        week = if (style == Style.CRINALE) Growth.sample() else emptyArray(), weekNow = 21f,
         sky = sky,
         // The tiles show a plausible case of each force
         weather = if (style.readsWeather) Wx.SAMPLE else null,
-        season = if (style == Style.STAGIONE) Seasons.now() else null,
         trail = if (style == Style.SENTIERO) Trail.sample() else FloatArray(0),
         walk = if (style == Style.ORMA) Steps.sample() else FloatArray(0), walkNow = Steps.SAMPLE_NOW, walkDay = 3L,
         gusts = if (style == Style.ORMA) Gusts.sample() else FloatArray(0))
@@ -267,7 +274,7 @@ fun paintStill(c: Context, cv: Canvas, w: Int, h: Int, style: Style, f: Finish) 
     val disc = if (sky.shown) DiscPainter.paint(f, sky, Prefs.luna(c), d[2], dp) else null
     val sp = sky.sparks.map { s.spark(it, sky) }
     val spark = if (sp.isNotEmpty()) SparkPainter.paint(f) else null
-    ScenePainter().draw(cv, s, f, back, disc, d[0], d[1], max(1f, dp * 1.05f * 1.6f), sp, spark)
+    ScenePainter().draw(cv, s, f, back, disc, d[0], d[1], max(1f, dp * 1.05f * 1.6f), sp, spark, light = DiscPainter.light(f, sky.day, 0f, tint = false))
     back.recycle(); disc?.recycle(); spark?.recycle()
 }
 

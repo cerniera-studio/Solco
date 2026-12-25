@@ -4,24 +4,25 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 ## Indole: each style's own fold
 
-- [x] Stagione: the year opens like a fan, January to December, and closes the other way <!-- giro: main -->
 - [x] Deserto: the crest sheds a slip of sand that runs down the face and stops <!-- giro: main -->
-- [x] Tronco: the rings swell from the core to the bark, and draw in on closing <!-- giro: main -->
 - [x] Orma: the day's walk is pressed again, print by print <!-- giro: main -->
 - [x] Sentiero: the rake passes outwards and goes round the day's paths <!-- giro: main -->
 
-## Posa: the grain round your widgets
+## Scia: the wake over the water
 
-- [x] Tronco: swipe to a page with Cerniera widgets, and the rings rise past each one and settle with no dark edge <!-- giro: cover -->
-- [x] Stagione: the rays part round each widget and close by their tips <!-- giro: main -->
-- [x] The wait after a swipe feels natural, not late
-- [x] A widget stack turning every 8 seconds never stirs the grain
-- [x] Opening and closing the app drawer doesn't set the grain moving in a way that distracts
-- [x] Through a glass finish, the grain inside a widget meets the grain outside it
-- [x] After unlocking, the grain settles once and stays still
-- [ ] Unfolding: the style's own fold plays first, then the grain settles round the main screen's widgets <!-- giro: main -->
-- [ ] Both screens turned: the grain settles round the widgets where they now sit <!-- giro: turned -->
-- [x] After a day of use, Solco's share of the battery is no higher than you're happy with
+- [ ] The water flows smoothly, like water, with no judder <!-- giro: main -->
+- [ ] It slows to stillness by itself, and the stop looks natural <!-- giro: cover -->
+- [ ] Unfolding parts a swell from the crease; folding draws it back <!-- giro: main -->
+- [ ] A finger sends rings out across the water <!-- giro: main -->
+- [ ] A windy day breaks the wake wider than a calm one
+- [ ] While the phone charges, the water never stops
+- [ ] After a day of use, Solco's share of the battery is no higher than you're happy with
+
+## Crinale: the week's ridges
+
+- [ ] The ridges stand where you really had the phone open, and today's grows through the day <!-- giro: main -->
+- [ ] Unfolding raises the week, oldest day first; folding raises today first <!-- giro: main -->
+- [ ] Both screens turned: the horizon stays level and the sun or moon has open sky <!-- giro: turned -->
 
 ## Alba and Turno
 
@@ -47,6 +48,6 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 ## Velatura: the real cloud over the sun and moon
 
 - [ ] On a grey day the sun is dimmer, greyer and soft at the rim, and you can still tell where it is <!-- giro: main -->
-- [ ] Tronco, Sentiero, Orma, Stagione and Marea on a cloudy day or night: the sun or moon is made of grain, with no lines showing through it <!-- giro: cover -->
+- [ ] Sentiero, Orma and Marea on a cloudy day or night: the sun or moon is made of grain, with no lines showing through it <!-- giro: cover -->
 - [ ] When the sky clears (or clouds over) while you're looking, the disc glides there with no jump <!-- giro: cover -->
 - [ ] A cloudy night: the moon is veiled and its shape still reads <!-- giro: night -->

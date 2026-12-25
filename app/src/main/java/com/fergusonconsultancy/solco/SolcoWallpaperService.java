@@ -29,7 +29,7 @@ public class SolcoWallpaperService extends WallpaperService {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
 
-    /** Tronco's record: one sample a minute, only while the service lives. Asleep, nothing runs. */
+    /** Crinale's record: one sample a minute, only while the service lives. Asleep, nothing runs. */
     private final Runnable growth = new Runnable() {
         @Override
         public void run() {
@@ -116,7 +116,7 @@ public class SolcoWallpaperService extends WallpaperService {
         private boolean listening;
         private int rotation;
 
-        /** Marea: the battery's level and charging, as they change. */
+        /** Marea and Scia: the battery's level and charging, as they change. */
         private final BroadcastReceiver battery = new BroadcastReceiver() {
             @Override
             public void onReceive(Context c, Intent i) {
@@ -129,7 +129,7 @@ public class SolcoWallpaperService extends WallpaperService {
             }
         };
 
-        /** Velatura's cloud, and Deserto's and Orma's wind: asked for while on screen, at most every 20 minutes (see [Weather]). */
+        /** Velatura's cloud, and Scia's, Deserto's and Orma's wind: asked for while on screen, at most every 20 minutes (see [Weather]). */
         private void weather() {
             Context c = SolcoWallpaperService.this;
             if (view == null || !visible || !Weather.wanted(c, Prefs.style(c)) || !Weather.INSTANCE.due(c)) return;
@@ -188,17 +188,24 @@ public class SolcoWallpaperService extends WallpaperService {
             }
         };
 
-        /** Posa: Fold Widgets says the page at rest has other widgets on it. Only ever a re-read of their places. */
-        private final BroadcastReceiver places = new BroadcastReceiver() {
-            @Override
-            public void onReceive(Context c, Intent i) {
-                GLView v = view;
-                if (v == null) return;
-                final boolean locked = keyguardLocked();
-                v.queueEvent(() -> { renderer.locked(locked); renderer.pose(); });
-                v.requestRender();
-            }
+        /** Whether a frame has been asked for and not yet drawn. */
+        private final java.util.concurrent.atomic.AtomicBoolean asked = new java.util.concurrent.atomic.AtomicBoolean();
+
+        /**
+         * The next frame, asked for on the screen's own beat (25 Dec 2026). Asked for as soon as the last was
+         * drawn, frames queue up behind the screen, and Scia, which draws without a pause, could be left waiting
+         * on a picture no longer shown: black for as long as that lasted. One a beat never queues, and flows evenly.
+         */
+        private final android.view.Choreographer.FrameCallback beat = t -> {
+            asked.set(false);
+            GLView v = view;
+            if (v != null && visible) v.requestRender();
         };
+
+        /** Called from the drawing thread, or the one that builds the grain. */
+        private void next() {
+            if (asked.compareAndSet(false, true)) handler.post(() -> android.view.Choreographer.getInstance().postFrameCallback(beat));
+        }
 
         private final BroadcastReceiver clock = new BroadcastReceiver() {
             @Override
@@ -236,10 +243,7 @@ public class SolcoWallpaperService extends WallpaperService {
             super.onCreate(surfaceHolder);
             setTouchEventsEnabled(true);
             Context c = SolcoWallpaperService.this;
-            renderer = new SolcoRenderer(c, () -> {
-                GLView v = view;
-                if (v != null) v.requestRender();
-            });
+            renderer = new SolcoRenderer(c, this::next);
             view = new GLView(c);
             view.setEGLContextClientVersion(2);
             view.setPreserveEGLContextOnPause(true);
@@ -350,8 +354,6 @@ public class SolcoWallpaperService extends WallpaperService {
                 // Copertina (26 Nov 2026): Fold Widgets says the sleeve's colours changed; only ever a re-read
                 if (Build.VERSION.SDK_INT >= 33) c.registerReceiver(copertina, new IntentFilter(Copertina.CHANGED), Context.RECEIVER_EXPORTED);
                 else c.registerReceiver(copertina, new IntentFilter(Copertina.CHANGED));
-                if (Build.VERSION.SDK_INT >= 33) c.registerReceiver(places, new IntentFilter(Posa.CHANGED), Context.RECEIVER_EXPORTED);
-                else c.registerReceiver(places, new IntentFilter(Posa.CHANGED));
             } else {
                 try {
                     c.unregisterReceiver(clock);
@@ -363,10 +365,6 @@ public class SolcoWallpaperService extends WallpaperService {
                 }
                 try {
                     c.unregisterReceiver(dawn);
-                } catch (IllegalArgumentException ignored) {
-                }
-                try {
-                    c.unregisterReceiver(places);
                 } catch (IllegalArgumentException ignored) {
                 }
                 try {

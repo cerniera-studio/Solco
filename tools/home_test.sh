@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Solco as the real wallpaper, on a real home screen: Banco, the Kit's audit one, which is plain ground. Velatura's
+# glaze gliding there (24 Dec 2026), and Scia's water and Crinale's week as they lie at home and on the lock screen
+# (25 Dec 2026). It was Posa's walk until Posa went with the two styles it served. Photographs and the log go to the release.
+set -u
+S=com.fergusonconsultancy.solco; B=com.cerniera.banco
+BF=/sdcard/Android/data/$B/files; SEQ=0; BAD=0
+fail() { echo "::error::Home: $*" | tee -a home.txt; BAD=1; }
+say() { echo "$*" | tee -a home.txt; }
+q() { local a out=""; for a in "$@"; do out="$out '${a//\'/}'"; done; printf '%s' "$out"; }
+adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
+for a in Solco.apk banco-debug.apk; do adb install -r -g $a >/dev/null 2>&1 && say "installed $a" || fail "could not install $a"; done
+adb logcat -G 8M; adb logcat -c; (adb logcat -v time > home-all.txt) &
+adb shell appwidget grantbind --package $B --user 0
+adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher >/dev/null 2>&1
+adb shell cmd package set-home-activity --user 0 $B/.Bench
+
+prefs() { # style finish extra
+  printf '<?xml version="1.0" encoding="utf-8" standalone="yes" ?>\n<map><string name="style">%s</string><string name="finish">%s</string>%s</map>\n' "$1" "$2" "${3:-}" > solco.xml
+  adb push solco.xml /data/local/tmp/solco.xml >/dev/null; adb shell chmod 644 /data/local/tmp/solco.xml
+  adb shell am force-stop $S
+  adb shell run-as $S mkdir -p shared_prefs; adb shell run-as $S cp /data/local/tmp/solco.xml shared_prefs/solco.xml
+}
+# Closing Solco makes Android drop it as the wallpaper, so it is set again after every change
+wear() {
+  local BUILT=$1; case $1 in TRONCO) BUILT=CRINALE;; STAGIONE) BUILT=SCIA;; esac
+  prefs "$@"
+  adb shell am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT $S/.SolcoWallpaperService >/dev/null
+  sleep 8; tap_text "Set wallpaper" || fail "no Set wallpaper button"
+  sleep 2; tap_text "Home and lock screens" || tap_text "Home screen" || true
+  sleep 4; adb shell input keyevent KEYCODE_HOME; sleep 2
+  adb shell dumpsys wallpaper | grep -q SolcoWallpaperService || fail "Solco isn't the wallpaper"
+  # On Android 13 this emulator sometimes gives a newly set wallpaper no surface until the screen has been off and on
+  # (25 Dec 2026: Solco's threads all idle; Scia and Crinale alike, never on Android 15). Said, so it is never hidden
+  local at now; at=$(adb logcat -d -v epoch | grep "setWallpaperComponent name=.*Solco" | tail -1 | awk '{print $1}'); now=$(adb logcat -d -v epoch -s Solco:D | grep "built $BUILT" | tail -1 | awk '{print $1}')
+  if [ -n "$at" ] && python3 -c "import sys; sys.exit(0 if float('${now:-0}') < float('$at') else 1)"; then
+    say "note: Android gave $1 no surface after it was set; screen off and on"
+    adb shell dumpsys window -a 2>/dev/null | grep -iE "wallpaper|mCurrentFocus|mFocusedApp|topResumed" | head -40 >> home-threads.txt; adb shell dumpsys activity activities | grep -E "ResumedActivity|\* Task|Hist" | head -20 >> home-threads.txt
+    adb shell input keyevent KEYCODE_SLEEP; sleep 3; adb shell input keyevent KEYCODE_WAKEUP; sleep 1; adb shell wm dismiss-keyguard; sleep 1; adb shell input keyevent KEYCODE_HOME; sleep 4
+  fi
+}
+cmd() {
+  SEQ=$((SEQ + 1)); adb shell "$(q am start -n $B/.Bench --es seq $SEQ "$@")" >/dev/null
+  for i in $(seq 1 40); do adb shell "[ -f $BF/done-$SEQ ]" && break; sleep 0.5; done
+}
+shot() { adb exec-out screencap -p > "shot-home-$1.png"; }
+tap_text() {
+  local b; for i in 1 2 3 4; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    b=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep -iE "(text|content-desc)=\"$1\"" | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
+    if [ -n "$b" ]; then set -- $b; adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 )); return 0; fi; sleep 1
+  done; return 1
+}
+mark() { adb logcat -c; }
+adb shell wm size 1080x2520; adb shell wm density 420; sleep 4
+# Velatura (24 Dec 2026), in the wallpaper itself: under an overcast, the glaze is turned off in Settings and the
+# disc must be seen gliding clear on the way home, then gliding back under the cloud when it is turned on again
+wear ORBITA VISCONTI "<boolean name=\"notturno\" value=\"false\" /><string name=\"wx\">0:0:3:100:3:250:$(date +%s):0</string>"; cmd --es cmd clear; sleep 3; shot velatura-overcast
+flip() { # what it should say, name
+  adb shell am start -W -n $S/.SettingsActivity >/dev/null; sleep 5
+  local b=""; for i in $(seq 1 14); do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    b=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep 'text="Velatura"' | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' ')
+    # Well clear of the foot, so the tap lands on the switch and not on the gesture bar (24 Dec: it missed there)
+    [ -n "$b" ] && [ "$(echo $b | cut -d' ' -f4)" -lt 2150 ] && break; adb shell input swipe 8 1800 8 1300 400; sleep 1; done
+  [ -z "$b" ] && { fail "no Velatura in Solco's settings"; return; }
+  set -- "$1" "$2" $b; adb shell input tap 940 $(( ($4 + $6) / 2 + 40 )); sleep 1; shot "velatura-$2-setting"
+  mark; adb shell input keyevent KEYCODE_HOME
+  for i in 1 2 3 4 5; do shot "velatura-$2-$i"; done; sleep 3; shot "velatura-$2-rest"
+  adb logcat -d -s Solco:I | grep "Velatura: cloud $1" | tee -a home.txt | grep -q . && say "ok: Velatura glides, $2" || fail "Velatura did not glide, $2"
+}
+flip "100% to 0%" lifts; flip "0% to 100%" closes
+# Scia at home: the water runs when you look, and the lock screen has it too
+WX="<string name=\"wx\">0:0:3:0:4:250:$(date +%s):0</string>"
+# If the water stands still or never comes, what every thread is doing goes to the release
+threads() { adb shell debuggerd -b $(adb shell pidof $S) > home-threads.txt 2>&1; say "$1: threads kept"; }
+wear SCIA CARBONIO "$WX"; shot scia-cover; shot scia-cover-2
+cmp -s shot-home-scia-cover.png shot-home-scia-cover-2.png && { fail "Scia's water doesn't move on the cover"; threads cover; } || say "ok: Scia's water moves on the cover"
+adb shell wm size 1968x2184; sleep 5; adb shell input keyevent KEYCODE_HOME; sleep 1; for i in 1 2 3; do shot scia-main-$i; done
+cmp -s shot-home-scia-main-1.png shot-home-scia-main-2.png && fail "Scia's water doesn't move at home" || say "ok: Scia's water moves at home"
+adb shell input swipe 500 1500 1300 1700 600; shot scia-finger
+adb shell locksettings set-pin 1234 >/dev/null; adb shell input keyevent KEYCODE_SLEEP; sleep 3; adb shell input keyevent KEYCODE_WAKEUP; sleep 3; shot scia-locked
+adb shell wm dismiss-keyguard; sleep 2; adb shell input text 1234; adb shell input keyevent KEYCODE_ENTER; sleep 3; adb shell locksettings clear --old 1234 >/dev/null
+# A week of use, each day its own, so Crinale has ridges to raise
+WEEK=$(python3 - <<'PY'
+import datetime, random
+random.seed(5); t = datetime.date.today(); now = datetime.datetime.now().hour; hr = []
+for i in range(7):
+    a = [0] * 24
+    for (x, spread) in ((random.randint(7, 9), 1), (random.randint(12, 14), 1), (random.randint(18, 21), 2)):
+        k = random.uniform(.3, 1)
+        for y in range(x, min(24, x + spread + 1)): a[y] = max(a[y], int(58 * k * (1 if y == x else .7)))
+    hr.append(f"{t - datetime.timedelta(days=6 - i)}=" + ",".join(map(str, a)))
+print('<string name="growth_h">' + ";".join(hr) + '</string>')
+PY
+)
+OVER="<string name=\"wx\">0:0:3:100:4:250:$(date +%s):0</string>"
+wear CRINALE CARBONIO "$WX$WEEK"; shot crinale-main
+wear CRINALE CARBONIO "$OVER$WEEK"; shot crinale-main-overcast; wear SCIA CARBONIO "$OVER"; shot scia-main-overcast
+adb shell wm size 2520x1080; sleep 4; wear SCIA CARBONIO "$WX"; shot scia-turned; wear CRINALE CARBONIO "$WX$WEEK"; shot crinale-turned
+adb shell wm size 1080x2520; sleep 4; wear CRINALE CARBONIO "$WX$WEEK"; shot crinale-cover
+# A choice made before 25 Dec opens as the style that took its place
+adb shell wm size 1080x2520; sleep 3; wear TRONCO VISCONTI "$WX"; adb logcat -d -s Solco:D | grep -q "built CRINALE" && say "ok: Tronco opens as Crinale" || fail "a saved Tronco didn't open as Crinale"
+mark; wear STAGIONE VISCONTI "$WX"; adb logcat -d -s Solco:D | grep -q "built SCIA" && say "ok: Stagione opens as Scia" || fail "a saved Stagione didn't open as Scia"
+adb logcat -b crash -d > home-crash.txt; grep -q "$S" home-crash.txt && { fail "a crash"; head -40 home-crash.txt; }
+exit $BAD

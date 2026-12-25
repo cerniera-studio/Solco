@@ -7,10 +7,8 @@ import com.cerniera.kit.Hinge
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.Locale
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -110,13 +108,10 @@ object FoldWatch {
 }
 
 /**
- * Tronco's record: minutes of unfolded use per day, sampled once a minute while the screen is on
- * and the main screen was the last to arrive. Kept on the phone, never sent anywhere. Since
- * 28 Nov 2026 each day also keeps its minutes hour by hour, so a ring's grain is dense where the
- * day was busy and pale where it was quiet.
+ * Crinale's record (Tronco's until 25 Dec 2026): minutes of unfolded use in each hour of each day, sampled once a minute while the screen is on
+ * and the main screen was the last to arrive. Kept on the phone, never sent anywhere.
  */
 object Growth {
-    private const val KEY = "growth"
     private const val HOURS = "growth_h"
     private const val START = "growth_start"
 
@@ -133,30 +128,31 @@ object Growth {
         val pm = c.getSystemService(PowerManager::class.java) ?: return
         if (!pm.isInteractive || !FoldWatch.unfolded) return
         val p = Prefs.of(c)
-        val map = read(p.getString(KEY, "") ?: "")
         val today = LocalDate.now().toString()
-        map[today] = (map[today] ?: 0) + 1
         val hrs = readHours(p.getString(HOURS, "") ?: "")
         val day = hrs.getOrPut(today) { IntArray(24) }
         day[LocalTime.now().hour]++
-        p.edit().putString(KEY, write(map)).putString(HOURS, writeHours(hrs)).apply()
+        p.edit().putString(HOURS, writeHours(hrs)).apply()
     }
 
-    /**
-     * Each ring's day, hour by hour: minutes of unfolded use in each of its 24 hours, aligned with
-     * [rings]. Null for a day from before the hours were kept (it keeps the old pale-to-dense ring).
-     */
-    fun hours(c: Context, n: Int): Array<FloatArray?> {
+    /** The last seven days, oldest first and today last: minutes unfolded in each hour. Null for a day with no record. */
+    fun week(c: Context): Array<FloatArray?> {
         val today = LocalDate.now()
-        val from = today.minusDays((n - 1).toLong())
         val hrs = readHours(Prefs.of(c).getString(HOURS, "") ?: "")
-        return Array(n) { i -> hrs[from.plusDays(i.toLong()).toString()]?.let { a -> FloatArray(24) { a[it].toFloat() } } }
+        return Array(Ridges.DAYS) { i -> hrs[today.minusDays((Ridges.DAYS - 1 - i).toLong()).toString()]?.let { a -> FloatArray(24) { a[it].toFloat() } } }
     }
 
-    /** For the tile: invented days with a morning, a lunchtime and an evening of use. */
-    fun sampleHours(days: Int): Array<FloatArray?> {
+    /** Minutes unfolded so far today. */
+    fun today(c: Context): Int = week(c).last()?.sum()?.toInt() ?: 0
+
+    /** For the tile: an invented week, each day with its own morning, lunchtime and evening of use. */
+    fun sample(): Array<FloatArray?> {
         val rng = Rng(67)
-        return Array(days) { FloatArray(24) { h -> if (h in 7..8 || h in 12..13 || h in 19..22) 20f + 40f * rng.next() else if (h in 9..18) 6f * rng.next() else 0f } }
+        return Array(Ridges.DAYS) {
+            val at = intArrayOf(7 + (rng.next() * 3).toInt(), 12 + (rng.next() * 3).toInt(), 18 + (rng.next() * 4).toInt())
+            val much = FloatArray(3) { 12f + 44f * rng.next() }
+            FloatArray(24) { h -> at.indices.maxOf { k -> if (h == at[k]) much[k] else if (h == at[k] + 1) much[k] * .7f else 0f } }
+        }
     }
 
     private fun readHours(s: String): MutableMap<String, IntArray> {
@@ -172,42 +168,6 @@ object Growth {
 
     private fun writeHours(m: Map<String, IntArray>) =
         m.entries.sortedBy { it.key }.takeLast(420).joinToString(";") { "${it.key}=${it.value.joinToString(",")}" }
-
-    /** Width of each ring from the first day to today; today's is still growing. */
-    fun rings(c: Context): FloatArray {
-        val start = start(c)
-        val today = LocalDate.now()
-        val n = (ChronoUnit.DAYS.between(start, today).toInt() + 1).coerceIn(1, 400)
-        val from = today.minusDays((n - 1).toLong())
-        val map = read(Prefs.of(c).getString(KEY, "") ?: "")
-        val frac = LocalTime.now().toSecondOfDay() / 86400f
-        return FloatArray(n) { i ->
-            val m = map[from.plusDays(i.toLong()).toString()] ?: 0
-            val use = .70f * min(1f, m / 180f)
-            if (i == n - 1) (.30f * frac + use).coerceAtLeast(.04f) else .30f + use
-        }
-    }
-
-    fun days(c: Context) = rings(c).size
-
-    /** A month of invented days, for the style tile only, so the tile shows what Tronco becomes. */
-    fun sample(days: Int): FloatArray {
-        val rng = Rng(61)
-        val out = FloatArray(days) { d -> val wk = if (d % 7 == 5 || d % 7 == 6) .7f else 1f; (.35f + .65f * rng.next()) * wk }
-        out[days - 1] *= .45f
-        return out
-    }
-
-    private fun read(s: String): MutableMap<String, Int> {
-        val m = HashMap<String, Int>()
-        for (kv in s.split(';')) {
-            val i = kv.indexOf('=')
-            if (i > 0) kv.substring(i + 1).toIntOrNull()?.let { m[kv.substring(0, i)] = it }
-        }
-        return m
-    }
-
-    private fun write(m: Map<String, Int>) = m.entries.sortedBy { it.key }.takeLast(420).joinToString(";") { "${it.key}=${it.value}" }
 }
 
 /** What the wallpaper has seen, shown folded away at the foot of Settings. */
