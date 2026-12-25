@@ -31,7 +31,7 @@ wear() {
   sleep 4; adb shell input keyevent KEYCODE_HOME; sleep 2
   adb shell dumpsys wallpaper | grep -q SolcoWallpaperService || fail "Solco isn't the wallpaper"
   # On Android 13 this emulator sometimes gives a newly set wallpaper no surface until the screen has been off and on
-  # (25 Dec 2026: Solco's threads all idle, whichever style, after its Settings had been open). Said, so it is never hidden
+  # (25 Dec 2026: Solco's threads all idle; Scia and Crinale alike, never on Android 15). Said, so it is never hidden
   local at now; at=$(adb logcat -d -v epoch | grep "setWallpaperComponent name=.*Solco" | tail -1 | awk '{print $1}'); now=$(adb logcat -d -v epoch -s Solco:D | grep "built $BUILT" | tail -1 | awk '{print $1}')
   if [ -n "$at" ] && python3 -c "import sys; sys.exit(0 if float('${now:-0}') < float('$at') else 1)"; then
     say "note: Android gave $1 no surface after it was set; screen off and on"
@@ -74,8 +74,6 @@ flip "100% to 0%" lifts; flip "0% to 100%" closes
 WX="<string name=\"wx\">0:0:3:0:4:250:$(date +%s):0</string>"
 # If the water stands still or never comes, what every thread is doing goes to the release
 threads() { adb shell debuggerd -b $(adb shell pidof $S) > home-threads.txt 2>&1; say "$1: threads kept"; }
-# EXPERIMENT: does it depend on the style?
-for i in 1 2 3 4; do for st in SCIA ORBITA; do adb shell am start -W -n $S/.SettingsActivity >/dev/null; sleep 4; adb shell input keyevent KEYCODE_HOME; sleep 2; say "try $i $st"; wear $st VISCONTI "$WX"; done; done
 wear SCIA CARBONIO "$WX"; shot scia-cover; shot scia-cover-2
 cmp -s shot-home-scia-cover.png shot-home-scia-cover-2.png && { fail "Scia's water doesn't move on the cover"; threads cover; } || say "ok: Scia's water moves on the cover"
 adb shell wm size 1968x2184; sleep 5; adb shell input keyevent KEYCODE_HOME; sleep 1; for i in 1 2 3; do shot scia-main-$i; done
