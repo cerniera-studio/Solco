@@ -478,7 +478,7 @@ class SettingsActivity : Activity() {
                     val dp = resources.displayMetrics.density
                     Thread {
                         val per = runCatching {
-                            Scene(b.width(), b.height(), dp, Style.ORMA, FloatArray(0), walk = Steps.today(this),
+                            Scene(b.width(), b.height(), dp, Style.ORMA, walk = Steps.today(this),
                                 walkNow = Steps.nowMinute(), walkDay = java.time.LocalDate.now().toEpochDay()).perPrint
                         }.getOrDefault(100)
                         runOnUiThread { if (Prefs.shownStyle(this) == Style.ORMA && Steps.allowed(this)) say(per) }

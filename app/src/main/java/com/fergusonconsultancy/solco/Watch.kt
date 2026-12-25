@@ -169,3 +169,52 @@ object Growth {
     private fun writeHours(m: Map<String, IntArray>) =
         m.entries.sortedBy { it.key }.takeLast(420).joinToString(";") { "${it.key}=${it.value.joinToString(",")}" }
 }
+
+/** What the wallpaper has seen, shown folded away at the foot of Settings. */
+object Diag {
+    private fun stamp() = SimpleDateFormat("HH:mm, d MMM", Locale.UK).format(Date())
+
+    @JvmStatic fun seen(c: Context, tall: Boolean, w: Int, h: Int, display: Int) {
+        Prefs.of(c).edit().putString(if (tall) "seen_cover" else "seen_main", "$w × $h px, display $display, ${stamp()}").apply()
+    }
+
+    @JvmStatic fun hinge(c: Context, present: Boolean) {
+        Prefs.of(c).edit().putBoolean("hinge_sensor", present).apply()
+    }
+
+    /** The last three fold arrivals, newest first: what the hinge had reported at that moment. */
+    fun log(c: Context, line: String) {
+        val p = Prefs.of(c)
+        val old = (p.getString("fold_log", null) ?: "").split("\n").filter { it.isNotBlank() }.take(2)
+        p.edit().putString("fold_log", (listOf("${stamp()}: $line") + old).joinToString("\n")).apply()
+    }
+
+    fun fold(c: Context, speed: Int, fast: Boolean) {
+        val s = if (speed < 0) "no hinge readings" else "$speed °/s, ${if (fast) "fast" else "slow"}"
+        Prefs.of(c).edit().putString("last_fold", "$s, ${stamp()}").apply()
+    }
+}
+
+/**
+ * What the GPU did, for Diagnostics. A failure is also written as a crash report through the Kit,
+ * so Settings shows it on the next open with Share, Copy and Try again; the wallpaper falls back
+ * to its ground instead of ending.
+ */
+object Gpu {
+    /** The store keeps its old name, so diagnostics already on the phone carry over. */
+    private const val NAME = "solco_crash"
+    private fun store(c: Context) = c.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+    private fun stamp() = SimpleDateFormat("HH:mm:ss, d MMM", Locale.UK).format(Date())
+
+    /** A caught failure: kept as a report by the Kit's Crash, without ending the process. */
+    @JvmStatic fun failed(c: Context, where: String, e: Throwable) = runCatching { Crash.save(c, "Solco", where, e) }
+
+    /** GPU facts and the first frame drawn on each screen, for Diagnostics. */
+    fun gpu(c: Context, s: String) { store(c).edit().putString("gpu", s).apply() }
+    /** A frame drawn means any earlier GPU problem is over. */
+    fun drew(c: Context, tall: Boolean, s: String) {
+        store(c).edit().putString(if (tall) "drew_cover" else "drew_main", "$s, ${stamp()}").remove("gl_error").apply()
+    }
+    fun glError(c: Context, s: String) { store(c).edit().putString("gl_error", "$s, ${stamp()}").commit() }
+    fun get(c: Context, key: String): String? = store(c).getString(key, null)
+}
