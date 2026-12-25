@@ -188,6 +188,9 @@ public class SolcoWallpaperService extends WallpaperService {
             }
         };
 
+        /** Whether a frame has been asked for and not yet drawn. */
+        private final java.util.concurrent.atomic.AtomicBoolean asked = new java.util.concurrent.atomic.AtomicBoolean();
+
         /**
          * The next frame, asked for on the screen's own beat (25 Dec 2026). Asked for as soon as the last was
          * drawn, frames queue up behind the screen, and Scia, which draws without a pause, could be left waiting
@@ -198,7 +201,6 @@ public class SolcoWallpaperService extends WallpaperService {
             GLView v = view;
             if (v != null && visible) v.requestRender();
         };
-        private final java.util.concurrent.atomic.AtomicBoolean asked = new java.util.concurrent.atomic.AtomicBoolean();
 
         /** Called from the drawing thread, or the one that builds the grain. */
         private void next() {
