@@ -12,8 +12,18 @@ adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
 for a in Solco.apk FoldWidgets.apk banco-debug.apk; do adb install -r -g $a >/dev/null 2>&1 && say "installed $a" || fail "could not install $a"; done
 adb shell appops set $FW MANAGE_EXTERNAL_STORAGE allow
 adb logcat -G 8M; adb logcat -c; (adb logcat -v time > posa-all.txt) &
-adb shell settings put secure enabled_accessibility_services $FW/$FW.LiveService
-adb shell settings put secure accessibility_enabled 1
+# Live mode, switched on until Fold Widgets says it is on: on API 35 a busy emulator sometimes never starts the
+# service from the first switch, and then every page below "never settles" (24 and 25 Dec 2026)
+live=0
+for try in 1 2 3 4 5 6; do
+  adb shell settings put secure enabled_accessibility_services $FW/$FW.LiveService
+  adb shell settings put secure accessibility_enabled 1
+  for i in $(seq 1 15); do adb logcat -d -s FoldWidgets:I | grep -q "Live mode on" && { live=1; break; }; sleep 1; done
+  [ $live = 1 ] && { say "ok: Live mode on, switch $try"; break; }
+  adb shell settings put secure accessibility_enabled 0; adb shell settings delete secure enabled_accessibility_services >/dev/null
+  adb shell am force-stop $FW; sleep 3
+done
+[ $live = 1 ] || fail "Fold Widgets' Live mode never came on in this emulator, so nothing below can settle"
 adb shell appwidget grantbind --package $B --user 0
 adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher >/dev/null 2>&1
 adb shell cmd package set-home-activity --user 0 $B/.Bench
