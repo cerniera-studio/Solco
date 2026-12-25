@@ -237,7 +237,7 @@ class Scene(
             if (rng.next() < .8f * y / se.horizon) continue
             hx[k] = x; hy[k] = y; hash[k] = rng.next(); col[k] = (if (rng.next() < .45f) 0 else 2).toByte(); k++
         }
-        k = se.lay(k, (cap * .84f).toInt(), hx, hy, col, hash, rng, w * side())
+        k = se.lay(k, (cap * .97f).toInt(), hx, hy, col, hash, rng, w * side())
         skyAt?.let { shine(it) }
         return k
     }

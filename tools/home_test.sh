@@ -81,7 +81,24 @@ cmp -s shot-home-scia-main-1.png shot-home-scia-main-2.png && fail "Scia's water
 adb shell input swipe 500 1500 1300 1700 600; shot scia-finger
 adb shell locksettings set-pin 1234 >/dev/null; adb shell input keyevent KEYCODE_SLEEP; sleep 3; adb shell input keyevent KEYCODE_WAKEUP; sleep 3; shot scia-locked
 adb shell wm dismiss-keyguard; sleep 2; adb shell input text 1234; adb shell input keyevent KEYCODE_ENTER; sleep 3; adb shell locksettings clear --old 1234 >/dev/null
-wear CRINALE CARBONIO "$WX"; shot crinale-main
+# A week of use, each day its own, so Crinale has ridges to raise
+WEEK=$(python3 - <<'PY'
+import datetime, random
+random.seed(5); t = datetime.date.today(); now = datetime.datetime.now().hour; hr = []
+for i in range(7):
+    a = [0] * 24
+    for (x, spread) in ((random.randint(7, 9), 1), (random.randint(12, 14), 1), (random.randint(18, 21), 2)):
+        k = random.uniform(.3, 1)
+        for y in range(x, min(24, x + spread + 1)): a[y] = max(a[y], int(58 * k * (1 if y == x else .7)))
+    hr.append(f"{t - datetime.timedelta(days=6 - i)}=" + ",".join(map(str, a)))
+print('<string name="growth_h">' + ";".join(hr) + '</string>')
+PY
+)
+OVER="<string name=\"wx\">0:0:3:100:4:250:$(date +%s):0</string>"
+wear CRINALE CARBONIO "$WX$WEEK"; shot crinale-main
+wear CRINALE CARBONIO "$OVER$WEEK"; shot crinale-main-overcast; wear SCIA CARBONIO "$OVER"; shot scia-main-overcast
+adb shell wm size 2520x1080; sleep 4; wear SCIA CARBONIO "$WX"; shot scia-turned; wear CRINALE CARBONIO "$WX$WEEK"; shot crinale-turned
+adb shell wm size 1080x2520; sleep 4; wear CRINALE CARBONIO "$WX$WEEK"; shot crinale-cover
 # A choice made before 25 Dec opens as the style that took its place
 adb shell wm size 1080x2520; sleep 3; wear TRONCO VISCONTI "$WX"; adb logcat -d -s Solco:D | grep -q "built CRINALE" && say "ok: Tronco opens as Crinale" || fail "a saved Tronco didn't open as Crinale"
 mark; wear STAGIONE VISCONTI "$WX"; adb logcat -d -s Solco:D | grep -q "built SCIA" && say "ok: Stagione opens as Scia" || fail "a saved Stagione didn't open as Scia"
