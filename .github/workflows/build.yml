@@ -228,7 +228,7 @@ jobs:
         run: |
           grep -E 'Solco|Banco|AccessibilityMan|WallpaperMan|AndroidRuntime|ANR' home-all.txt > home-log.txt || true
           find . -maxdepth 1 -type f -name 'shot-home-*.png' -size 0 -print -delete
-          mkdir -p out; for f in shot-home-*.png home.txt home-log.txt home-threads.txt; do [ -f "$f" ] && mv "$f" "out/a${{ matrix.api }}-$f"; done
+          mkdir -p out; for f in shot-home-*.png home.txt home-log.txt home-threads.txt; do [ -f "$f" ] && mv "$f" "out/a${{ matrix.api }}-$f"; done; true
 
       - name: Attach to the release
         if: always()

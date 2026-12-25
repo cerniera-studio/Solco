@@ -283,7 +283,7 @@ for st in CRINALE SCIA; do
   adb shell am start -W -n $PKG/.SettingsActivity --es night 2026-12-24T12:00:00Z >/dev/null; sleep 6; adb exec-out screencap -p > shot-due-$st-sun.png
   adb shell input keyevent KEYCODE_HOME
 done
-adb shell wm size 2256x2504; sleep 2; adb shell dumpsys battery unplug
+adb shell wm size 2256x2504; sleep 2; adb shell dumpsys battery unplug; adb shell dumpsys battery set status 3
 prefs "<string name=\"style\">SCIA</string><string name=\"finish\">NOTTE</string>$(blow 0 12)"; shoot shot-due-SCIA-wind.png
 prefs "<string name=\"style\">SCIA</string><string name=\"finish\">CARBONIO</string>$(blow 0 4)"
 adb shell am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT $WP; sleep 9
@@ -291,7 +291,6 @@ for i in 1 2 3 4; do adb exec-out screencap -p > shot-due-water-$i.png; done
 adb shell input swipe 500 2000 1500 1700 500; adb exec-out screencap -p > shot-due-water-finger.png
 same() { python3 -c "import sys; a, b = open(sys.argv[1], 'rb').read(), open(sys.argv[2], 'rb').read(); print('same' if a == b else 'moved')" $1 $2; }
 [ "$(same shot-due-water-1.png shot-due-water-2.png)" = moved ] && echo "Scia: the water moves" | tee -a shapes.txt || echo "::error::Scia's water doesn't move" | tee -a shapes.txt
-# The emulator draws slowly, and slow frames slow the water's clock, so its stop is waited for
 rest=""; for i in $(seq 1 12); do sleep 15; adb exec-out screencap -p > shot-due-rest-1.png; sleep 3; adb exec-out screencap -p > shot-due-rest-2.png
   [ "$(same shot-due-rest-1.png shot-due-rest-2.png)" = same ] && { rest=1; break; }; done
 [ -n "$rest" ] && echo "Scia: the water comes to rest" | tee -a shapes.txt || echo "::error::Scia's water never comes to rest" | tee -a shapes.txt

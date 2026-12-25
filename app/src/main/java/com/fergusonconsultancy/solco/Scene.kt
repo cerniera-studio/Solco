@@ -1045,11 +1045,13 @@ class Scene(
      */
     fun step(now: Long): Boolean {
         val dt = if (last == 0L) 1f else min(2.5f, (now - last) / 16.67f).coerceAtLeast(.1f)
+        // The true time since the last frame, for Scia; half a second at most, so a screen that was off isn't counted
+        val real = if (last == 0L) .01667f else ((now - last) / 1000f).coerceIn(.001f, .5f)
         last = now
         if (rising) { settle(now); if (!rising) last = 0L; return true }
         if (folding) { fold(now); if (!folding) last = 0L; return true }
         sea?.let {
-            val under = it.step(dt * .01667f, charging)
+            val under = it.step(dt * .01667f, charging, real)
             if (empty > 0f) { empty *= decay.pow(dt); if (empty < .01f) empty = 0f }
             if (!under && empty == 0f) last = 0L
             return under || empty > 0f

@@ -136,12 +136,16 @@ class Sea(private val w: Int, private val h: Int, private val dp: Float, cover: 
 
     private fun add(s: Swell) { if (swells.size >= MOST) swells.removeAt(0); swells += s }
 
-    /** Moves the sea on by [dt] seconds. Returns whether it is still running. [always]: on charge it never stops. */
-    fun step(dt: Float, always: Boolean): Boolean {
+    /**
+     * Moves the sea on by [dt] seconds. Returns whether it is still running. [always]: on charge it never stops.
+     * [real]: how long the frame truly took. A slow frame moves the water no further than a quick one, so it never
+     * leaps, but the time it may run is counted on the real clock, so a busy phone is never kept drawing for longer.
+     */
+    fun step(dt: Float, always: Boolean, real: Float = dt): Boolean {
         if (always) awake = max(awake, 1f)
-        awake = max(0f, awake - dt)
+        awake = max(0f, awake - real)
         val aim = if (awake > 0f) 1f else 0f
-        pace += (aim - pace) * (1f - exp(-dt / (if (aim > pace) .35f else 1.7f)))
+        pace += (aim - pace) * (1f - exp(-real / (if (aim > pace) .35f else 1.7f)))
         if (aim == 0f && pace < .012f) pace = 0f
         val d = dt * pace
         for (q in 0 until WAVES) run[q] = wrap(run[q] + OMEGA[q] * d)

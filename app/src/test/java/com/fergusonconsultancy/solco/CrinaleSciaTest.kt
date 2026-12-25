@@ -65,6 +65,14 @@ class CrinaleSciaTest {
         assertTrue("ran for $frames frames", frames in 400..1900)
     }
 
+    @Test fun slowFramesNeverKeepItRunning() {
+        val s = Sea(1080, 2520, dp, true)
+        s.wake(Sea.LOOK)
+        var t = 0f
+        while (s.step(.04f, false, .25f) && t < 200f) t += .25f
+        assertTrue("ran for $t s", t in 20f..40f)
+    }
+
     @Test fun theWakeLiesUnderTheLightAndWidensWithTheWind() {
         fun spread(ms: Float, cloud: Float = 0f): Pair<Float, Float> {
             val s = Sea(2256, 2504, dp, false)
