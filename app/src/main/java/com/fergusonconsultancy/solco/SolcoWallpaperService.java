@@ -188,6 +188,23 @@ public class SolcoWallpaperService extends WallpaperService {
             }
         };
 
+        /**
+         * The next frame, asked for on the screen's own beat (25 Dec 2026). Asked for as soon as the last was
+         * drawn, frames queue up behind the screen, and Scia, which draws without a pause, could be left waiting
+         * on a picture no longer shown: black for as long as that lasted. One a beat never queues, and flows evenly.
+         */
+        private final android.view.Choreographer.FrameCallback beat = t -> {
+            asked.set(false);
+            GLView v = view;
+            if (v != null && visible) v.requestRender();
+        };
+        private final java.util.concurrent.atomic.AtomicBoolean asked = new java.util.concurrent.atomic.AtomicBoolean();
+
+        /** Called from the drawing thread, or the one that builds the grain. */
+        private void next() {
+            if (asked.compareAndSet(false, true)) handler.post(() -> android.view.Choreographer.getInstance().postFrameCallback(beat));
+        }
+
         private final BroadcastReceiver clock = new BroadcastReceiver() {
             @Override
             public void onReceive(Context c, Intent i) {
@@ -224,10 +241,7 @@ public class SolcoWallpaperService extends WallpaperService {
             super.onCreate(surfaceHolder);
             setTouchEventsEnabled(true);
             Context c = SolcoWallpaperService.this;
-            renderer = new SolcoRenderer(c, () -> {
-                GLView v = view;
-                if (v != null) v.requestRender();
-            });
+            renderer = new SolcoRenderer(c, this::next);
             view = new GLView(c);
             view.setEGLContextClientVersion(2);
             view.setPreserveEGLContextOnPause(true);

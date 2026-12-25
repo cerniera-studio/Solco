@@ -63,7 +63,10 @@ flip() { # what it should say, name
 flip "100% to 0%" lifts; flip "0% to 100%" closes
 # Scia at home: the water runs when you look, and the lock screen has it too
 WX="<string name=\"wx\">0:0:3:0:4:250:$(date +%s):0</string>"
-wear SCIA CARBONIO "$WX"; shot scia-cover
+# If the water stands still or never comes, what every thread is doing goes to the release
+threads() { adb shell debuggerd -b $(adb shell pidof $S) > home-threads.txt 2>&1; say "$1: threads kept"; }
+wear SCIA CARBONIO "$WX"; shot scia-cover; shot scia-cover-2
+cmp -s shot-home-scia-cover.png shot-home-scia-cover-2.png && { fail "Scia's water doesn't move on the cover"; threads cover; } || say "ok: Scia's water moves on the cover"
 adb shell wm size 1968x2184; sleep 5; adb shell input keyevent KEYCODE_HOME; sleep 1; for i in 1 2 3; do shot scia-main-$i; done
 cmp -s shot-home-scia-main-1.png shot-home-scia-main-2.png && fail "Scia's water doesn't move at home" || say "ok: Scia's water moves at home"
 adb shell input swipe 500 1500 1300 1700 600; shot scia-finger
