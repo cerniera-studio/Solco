@@ -70,10 +70,16 @@ for s in "cover-portrait 823x1920 320 0" "cover-landscape 823x1920 320 1" "main-
   adb shell run-as $PKG rm -f files/layout.json
   adb shell am start -W -n $PKG/.SettingsActivity >/dev/null; sleep 6
   # The emulator sometimes ignores a rotation: ask again until the screen really is the right way round
-  for try in 1 2 3; do
-    wide=$(adb shell run-as $PKG cat files/layout.json 2>/dev/null | python3 -c "import sys,json;v=json.load(sys.stdin)['view'];print(int(v[0]>v[1]))" 2>/dev/null)
-    want=$([ "$4" = 0 ] && echo 0 || echo 1)
-    [ "$wide" = "$want" ] && break
+  want=$([ "$4" = 0 ] && echo 0 || echo 1)
+  for try in 1 2 3 4; do
+    # Look for up to ten seconds, and always look after the last ask: until 25 Dec 2026 the third ask was never
+    # looked at, so a screen that turned on it was reported as one that never did
+    for look in 1 2 3 4 5; do
+      wide=$(adb shell run-as $PKG cat files/layout.json 2>/dev/null | python3 -c "import sys,json;v=json.load(sys.stdin)['view'];print(int(v[0]>v[1]))" 2>/dev/null)
+      [ "$wide" = "$want" ] && break 2
+      sleep 2
+    done
+    [ "$try" = 4 ] && break
     echo "rotation not applied (try $try), asking again"
     adb shell settings put system user_rotation 0; adb shell wm user-rotation lock 0 >/dev/null 2>&1; sleep 1
     adb shell settings put system user_rotation "$4"; adb shell wm user-rotation lock "$4" >/dev/null 2>&1; sleep 3
