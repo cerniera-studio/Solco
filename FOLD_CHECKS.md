@@ -16,7 +16,7 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [ ] A finger sends rings out across the water <!-- giro: main -->
 - [ ] A windy day breaks the wake wider than a calm one
 - [ ] While the phone charges, the water never stops
-- [ ] After a day of use, Solco's share of the battery is no higher than you're happy with
+- [x] After a day of use, Solco's share of the battery is no higher than you're happy with
 
 ## Crinale: the week's ridges
 
