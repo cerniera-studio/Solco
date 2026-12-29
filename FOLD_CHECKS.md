@@ -32,7 +32,7 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 
 - [x] The low winter sun still reads well, and doesn't look lost at the edge
 - [x] A night with no moon feels right rather than empty <!-- giro: dark -->
-- [ ] The planets read as planets, not as stray grain <!-- giro: dark -->
+- [x] The planets read as planets, not as stray grain <!-- giro: dark -->
 - [ ] With the phone turned, the moon's tilt looks right <!-- giro: turned, dark -->
 
 ## Finishes
