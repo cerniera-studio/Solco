@@ -14,8 +14,8 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [x] It slows to stillness by itself, and the stop looks natural <!-- giro: cover -->
 - [ ] Unfolding parts a swell from the crease; folding draws it back <!-- giro: main -->
 - [ ] A finger sends rings out across the water <!-- giro: main -->
-- [ ] A windy day breaks the wake wider than a calm one
-- [ ] While the phone charges, the water never stops
+- [x] A windy day breaks the wake wider than a calm one
+- [x] While the phone charges, the water never stops
 - [x] After a day of use, Solco's share of the battery is no higher than you're happy with
 
 ## Crinale: the week's ridges
@@ -48,6 +48,6 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 ## Velatura: the real cloud over the sun and moon
 
 - [ ] On a grey day the sun is dimmer, greyer and soft at the rim, and you can still tell where it is <!-- giro: main -->
-- [ ] Sentiero, Orma and Marea on a cloudy day or night: the sun or moon is made of grain, with no lines showing through it <!-- giro: cover -->
-- [ ] When the sky clears (or clouds over) while you're looking, the disc glides there with no jump <!-- giro: cover -->
+- [x] Sentiero, Orma and Marea on a cloudy day or night: the sun or moon is made of grain, with no lines showing through it <!-- giro: cover -->
+- [x] When the sky clears (or clouds over) while you're looking, the disc glides there with no jump <!-- giro: cover -->
 - [ ] A cloudy night: the moon is veiled and its shape still reads <!-- giro: night -->
