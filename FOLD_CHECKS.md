@@ -11,7 +11,7 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 ## Scia: the wake over the water
 
 - [ ] The water flows smoothly, like water, with no judder <!-- giro: main -->
-- [ ] It slows to stillness by itself, and the stop looks natural <!-- giro: cover -->
+- [x] It slows to stillness by itself, and the stop looks natural <!-- giro: cover -->
 - [ ] Unfolding parts a swell from the crease; folding draws it back <!-- giro: main -->
 - [ ] A finger sends rings out across the water <!-- giro: main -->
 - [ ] A windy day breaks the wake wider than a calm one
