@@ -134,7 +134,8 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
 
     fun touch(x: Float, y: Float, down: Boolean) {
         val s = scene
-        s?.touch(x, y, down)
+        // Quiete: the grain gives no answer, but Sentiero still keeps the day's touches, laid on the minute
+        if (!quiet) s?.touch(x, y, down)
         // Sentiero keeps where the finger went down, and a swipe's path every 16 dp
         if (s == null || s.style != Style.SENTIERO || !down) { tracking = false; return }
         val f = s.glassFrac(x, y)
@@ -152,6 +153,25 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
 
     @Volatile private var builtLevel = -1f
 
+    /** Quiete (31 Dec 2026): nothing on the wallpaper is to move. */
+    @Volatile private var quiet = false
+
+    /** Quiete begins or ends. What is moving comes to rest by its own motion; afterwards nothing sets off. */
+    fun hush(on: Boolean) {
+        if (on == quiet) return
+        quiet = on
+        scene?.let { calm(it) }
+    }
+
+    /** Brings [s] into line with [quiet]: the finger let go, the swell and the water left to settle, or set going again. */
+    private fun calm(s: Scene) {
+        val chg = Power.read(ctx).second && !quiet
+        s.charging = chg
+        if (s.style == Style.MAREA) s.breathing = chg
+        if (quiet) { s.touch(0f, 0f, false); s.sea?.hush() }
+        else if (visible) s.sea?.wake(Sea.LOOK)
+    }
+
     /**
      * The battery changed: Marea refills when the level moves a whole percent, and breathes only on
      * charge.
@@ -161,10 +181,10 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         when (s.style) {
             Style.MAREA -> {
                 if (kotlin.math.abs(level - builtLevel) >= .01f) dirtyBuild = true
-                s.breathing = charging
+                s.breathing = charging && !quiet
             }
             // On charge the water never stops
-            Style.SCIA -> s.charging = charging
+            Style.SCIA -> s.charging = charging && !quiet
             else -> {}
         }
     }
@@ -219,7 +239,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
                 builtTrail = Trail.version
                 builtSteps = if (style == Style.ORMA) Steps.count(ctx) else -1
                 builtCopertina = Copertina.read(ctx)
-                val sc = Scene(bw, bh, dp, style, level = lvl, charging = chg, rotation = rotation,
+                val sc = Scene(bw, bh, dp, style, level = lvl, charging = chg && !quiet, rotation = rotation,
                     week = if (style == Style.CRINALE) Growth.week(ctx) else emptyArray(), weekNow = Ridges.now(),
                     sky = if (style == Style.DESERTO || style == Style.ORMA || style == Style.SCIA || style == Style.CRINALE) Sky.now(Prefs.notturno(ctx)) else null,
                     weather = wx,
@@ -269,12 +289,14 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
             home.position(0)
             GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo[2])
             GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, s.n * 8, home, GLES20.GL_STATIC_DRAW)
-            if (visible) se.wake(Sea.LOOK)
+            if (visible && !quiet) se.wake(Sea.LOOK)
         }
         seaLaid = false
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         upload(tex[0], p.back)
         p.back.recycle()
+        // Quiete may have begun or ended while the grain was being made
+        calm(s)
         // A stir asked for while the grain was being made applies to the new grain
         scene = s
         builtAt = SystemClock.elapsedRealtime()
@@ -342,7 +364,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         // Velatura: the cloud has thickened or thinned over the same sun or moon, in sight: the disc as it was
         // is kept, and the glaze glides from it to the new one
         val of = Triple(finish, sky.day, shown)
-        if (visible && of == discOf && kotlin.math.abs(v - discVeil) >= .02f) {
+        if (visible && !quiet && of == discOf && kotlin.math.abs(v - discVeil) >= .02f) {
             val t = tex[1]; tex[1] = tex[4]; tex[4] = t
             wasSize = discSize
             wasVeil = discVeil
@@ -392,17 +414,20 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         if (albaCheck && visible && !dirtyBuild && !building && ready == null) {
             albaCheck = false
             if (!preview && Alba.due(ctx, s.style, finish)) {
-                s.rise(now); Alba.seen(ctx)
-                Log.d(TAG, "Alba: ${s.style.name} ${finish.name} rises out of the crease")
+                // Quiete: the day's pairing is simply there, and has been seen
+                if (!quiet) s.rise(now)
+                Alba.seen(ctx)
+                Log.d(TAG, "Alba: ${s.style.name} ${finish.name} " + if (quiet) "is there, in stillness" else "rises out of the crease")
             }
             veil = null
         }
         if (pendingStir != 0) {
-            s.stir(pendingStir, pendingFast, Prefs.concentrato(ctx), now, Prefs.depth(ctx).grain, Prefs.linger(ctx).decay)
+            if (quiet) Log.i(TAG, "Quiete: the fold passes in stillness")
+            else s.stir(pendingStir, pendingFast, Prefs.concentrato(ctx), now, Prefs.depth(ctx).grain, Prefs.linger(ctx).decay)
             pendingStir = 0
         }
         // Scia: the water sets off when it comes into sight
-        if (visible && !seen) s.sea?.wake(Sea.LOOK)
+        if (visible && !seen && !quiet) s.sea?.wake(Sea.LOOK)
         seen = visible
         val rose = s.rising
         val moving = s.step(now)

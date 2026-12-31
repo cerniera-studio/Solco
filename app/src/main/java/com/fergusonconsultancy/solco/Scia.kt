@@ -118,6 +118,9 @@ class Sea(private val w: Int, private val h: Int, private val dp: Float, cover: 
     /** Someone is looking: the water runs for [seconds] more, then slows to stillness. */
     fun wake(seconds: Float) { awake = max(awake, seconds) }
 
+    /** Quiete: the water is left to settle now, once any swell already passing has run out, so none is left standing. */
+    fun hush() { awake = min(awake, swells.maxOfOrNull { (it.reach + 1.6f * it.len) / it.speed - it.age }?.coerceAtLeast(0f) ?: 0f) }
+
     /** A finger on the water at ([x], [y]); returns whether it touched water. */
     fun touch(x: Float, y: Float): Boolean {
         if (y < horizon + 6f * dp) return false

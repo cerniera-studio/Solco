@@ -102,5 +102,50 @@ adb shell wm size 1080x2520; sleep 4; wear CRINALE CARBONIO "$WX$WEEK"; shot cri
 # A choice made before 25 Dec opens as the style that took its place
 adb shell wm size 1080x2520; sleep 3; wear TRONCO VISCONTI "$WX"; adb logcat -d -s Solco:D | grep -q "built CRINALE" && say "ok: Tronco opens as Crinale" || fail "a saved Tronco didn't open as Crinale"
 mark; wear STAGIONE VISCONTI "$WX"; adb logcat -d -s Solco:D | grep -q "built SCIA" && say "ok: Stagione opens as Scia" || fail "a saved Stagione didn't open as Scia"
+# Quiete (31 Dec 2026): Battery Saver, then Riserva's own lamp, bring everything to rest; and each gives it back
+adb install -r -g Riserva.apk >/dev/null 2>&1 && say "installed Riserva" || fail "could not install Riserva"
+# Two raw pictures a second apart, without the status bar and the gesture bar: 0 when the glass between is the same
+same() { # asked up to four times (or $1), since the sun moves on the minute
+  local i; for i in $(seq 1 ${1:-4}); do
+    adb exec-out screencap > q1.raw; sleep 1.2; adb exec-out screencap > q2.raw
+    python3 - <<'PY' && return 0
+import struct, sys
+a, b = open('q1.raw', 'rb').read(), open('q2.raw', 'rb').read()
+w, h = struct.unpack('<II', a[:8]); at = len(a) - w * h * 4
+lo, hi = at + w * 4 * 160, len(a) - w * 4 * 160
+sys.exit(0 if len(a) == len(b) and a[lo:hi] == b[lo:hi] else 1)
+PY
+  done; return 1
+}
+heard() { local i; for i in $(seq 1 20); do adb logcat -d -s Solco:I | grep -q "$1" && { say "ok: $2"; return 0; }; sleep 1; done; fail "$2: never heard"; return 1; }
+adb shell dumpsys battery unplug; adb shell dumpsys battery set level 60; adb shell cmd power set-mode 0; adb shell settings put global low_power_trigger_level 0
+wear SCIA CARBONIO "$WX"; same 1 && fail "Quiete: the water should run before Battery Saver" || say "ok: the water runs before Battery Saver"
+mark; adb shell cmd power set-mode 1; heard "Quiete: still, for Battery Saver" "Battery Saver is heard"
+sleep 14; same && say "ok: the water has come to rest" || fail "Quiete: the water still moves"
+shot quiete-scia
+adb shell input swipe 500 1500 800 1700 400; same && say "ok: a finger gets no answer" || fail "Quiete: a finger moved the water"
+mark; adb shell wm size 1968x2184; heard "Quiete: the fold passes in stillness" "the fold passes in stillness"; sleep 3
+same && say "ok: still after the fold" || fail "Quiete: moving after the fold"
+adb shell am start -W -n $S/.SettingsActivity >/dev/null; sleep 4
+for i in $(seq 1 16); do adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -q "Still now, because Power saving is on" && break; adb shell input swipe 1960 1700 1960 900 400; sleep 1; done
+adb shell cat /sdcard/ui.xml | grep -q "Still now, because Power saving is on" && say "ok: Settings says why" || fail "Quiete: Settings doesn't say why"; shot quiete-settings
+adb shell input keyevent KEYCODE_HOME; sleep 2
+mark; adb shell cmd power set-mode 0; heard "Quiete: moving again" "Battery Saver off sets it free"
+same 1 && fail "Quiete: the water didn't start again" || say "ok: the water runs again"
+# The lamp: under a tenth of the battery always lights it
+mark; adb shell dumpsys battery set level 7; adb shell am start -W -n com.cerniera.riserva/.MainActivity >/dev/null; sleep 5
+adb shell cmd power set-mode 0; adb shell input keyevent KEYCODE_HOME
+heard "Quiete: still, for the reserve lamp" "Riserva's reserve lamp is heard"; sleep 14; same && say "ok: still by the lamp" || fail "Quiete: moving under the lamp"
+mark; adb shell dumpsys battery set level 70; adb shell am start -W -n com.cerniera.riserva/.MainActivity >/dev/null; sleep 5; adb shell input keyevent KEYCODE_HOME
+heard "Quiete: moving again" "the lamp out sets it free"
+# Sipario, and a style that folds, under Battery Saver from the start
+adb shell cmd power set-mode 1; adb shell wm size 1080x2520; sleep 3; mark; wear ORBITA VISCONTI "$WX"
+adb shell wm size 1968x2184; heard "Quiete: the fold passes in stillness" "Orbita's fold passes in stillness"; same && say "ok: Orbita still" || fail "Quiete: Orbita moves"; shot quiete-orbita
+adb shell wm size 1080x2520; sleep 3
+adb shell am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT $S/.SiparioWallpaperService >/dev/null
+sleep 8; tap_text "Set wallpaper" || fail "no Set wallpaper button for Sipario"; sleep 2; tap_text "Home and lock screens" || tap_text "Home screen" || true
+sleep 4; adb shell input keyevent KEYCODE_HOME; sleep 3; mark; adb shell wm size 1968x2184
+heard "Quiete: Sipario's fold passes in stillness" "Sipario's fold passes in stillness"; adb shell input tap 1400 1400; same && say "ok: Sipario still" || fail "Quiete: Sipario moves"; shot quiete-sipario
+adb shell cmd power set-mode 0; adb shell dumpsys battery reset; adb shell wm size 1080x2520; rm -f q1.raw q2.raw
 adb logcat -b crash -d > home-crash.txt; grep -q "$S" home-crash.txt && { fail "a crash"; head -40 home-crash.txt; }
 exit $BAD

@@ -47,6 +47,9 @@ class SiparioWallpaperService : WallpaperService() {
         private var failed = false
         private var reported = false
 
+        /** Quiete is read as each thing would set off; an arrival already playing ends in its own time. */
+        private val quiete = Quiete.Heard { }
+
         private val clock = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) { frame() }
         }
@@ -60,6 +63,7 @@ class SiparioWallpaperService : WallpaperService() {
             // view: the screen goes dark before the hinge finishes moving, so a visible-only listener
             // never has the readings a fold's speed is measured from
             FoldWatch.listen(c)
+            Quiete.listen(c, quiete)
             arrivedAt = SystemClock.uptimeMillis() - 1_000_000L
         }
 
@@ -85,10 +89,17 @@ class SiparioWallpaperService : WallpaperService() {
             Seen.tall = tall
             if (prev != null && prev != tall) {
                 val c = this@SiparioWallpaperService
-                fast = Prefs.concentrato(c) && FoldWatch.fast(c)
-                orn = Prefs.depth(c).ornament
-                arrivedAt = SystemClock.uptimeMillis()
-                scene.arrive(!tall, arrivedAt)
+                if (Quiete.now) {
+                    // Quiete: the scene stands complete, its arrival long over
+                    fast = false
+                    arrivedAt = SystemClock.uptimeMillis() - 1_000_000L
+                    Log.i(SolcoRenderer.TAG, "Quiete: Sipario's fold passes in stillness")
+                } else {
+                    fast = Prefs.concentrato(c) && FoldWatch.fast(c)
+                    orn = Prefs.depth(c).ornament
+                    arrivedAt = SystemClock.uptimeMillis()
+                    scene.arrive(!tall, arrivedAt)
+                }
             }
             frame()
         }
@@ -96,7 +107,7 @@ class SiparioWallpaperService : WallpaperService() {
         override fun onVisibilityChanged(v: Boolean) {
             super.onVisibilityChanged(v)
             visible = v
-            if (v) { listen(true); arrive() } else { listen(false); stop() }
+            if (v) { Quiete.look(this@SiparioWallpaperService); listen(true); arrive() } else { listen(false); stop() }
         }
 
         private fun listen(on: Boolean) {
@@ -114,7 +125,7 @@ class SiparioWallpaperService : WallpaperService() {
         }
 
         override fun onTouchEvent(e: MotionEvent) {
-            if (e.actionMasked == MotionEvent.ACTION_DOWN && w > 0) {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN && w > 0 && !Quiete.now) {
                 val t = World.transform(w, h, !tall)
                 val x = (e.x - t[1]) / t[0]; val y = (e.y - t[2]) / t[0]
                 if (scene.touch(x, y, !tall, SystemClock.uptimeMillis())) frame()
@@ -190,6 +201,7 @@ class SiparioWallpaperService : WallpaperService() {
             Prefs.of(this@SiparioWallpaperService).unregisterOnSharedPreferenceChangeListener(this)
             listen(false)
             FoldWatch.unlisten()
+            Quiete.unlisten(quiete)
             stop()
             super.onDestroy()
         }

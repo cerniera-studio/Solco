@@ -221,6 +221,9 @@ class SettingsActivity : Activity() {
         // Concentrato and its choices; Show me plays a fast fold on the wallpaper above
         screen.section("Motion", Tier.LOOK)
         screen.add(concentratoCard("A fast fold leaves the bands emptier for a moment, then they fill back in.") { showFlick() })
+        // Quiete (31 Dec 2026): on unless turned off
+        quiete = QuieteCard(this)
+        screen.add(quiete!!.view, px(14))
 
         // Diagnostics (technical), folded away at the foot
         diag = text("", 12.5f, Kit.MUTED)
@@ -234,6 +237,10 @@ class SettingsActivity : Activity() {
         syncRidge()
         syncOrma()
     }
+
+    private var quiete: QuieteCard? = null
+    override fun onStart() { super.onStart(); quiete?.open() }
+    override fun onStop() { quiete?.close(); super.onStop() }
 
     override fun onResume() {
         super.onResume()
@@ -535,6 +542,7 @@ class SettingsActivity : Activity() {
             "Nothing to press" to "Nothing on the wallpaper is a control. The sun or moon, the battery's tide and the day's ridge are read from the grain itself.",
             "Under the cloud" to "The sun and moon wear the cloud that is really over you: a thin veil softens them, an overcast greys them and all but hides the planets, and they lift when it clears. While Solco is on screen it asks Open-Meteo at most every 20 minutes, sending only your place to about a kilometre.",
             "Nothing moves at rest" to "Frames are drawn only when a fold, a finger, the minute, the battery, the weather or a step moves something. Scia is the exception: its water flows while you're looking, then slows to stillness, and runs on while the phone charges.",
+            "Quiete" to "While Power saving is on, or Riserva's reserve lamp is lit, nothing moves at all: no fold, no answer to a finger, no water, no dawn arrival. Only the sun and moon keep their true place, once a minute. The picture above goes on moving, so you can still try a style.",
         )
     }
 }
