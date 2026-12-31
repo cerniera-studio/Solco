@@ -57,6 +57,14 @@ object Quiete {
     private var app: Context? = null
     private var askedAt = 0L
 
+    /**
+     * Whether the plug is in. Android says it went in or came out a moment before the battery's own state shows it,
+     * so a plug's word is taken as it stands and the state is read again shortly after (31 Dec 2026: on Android 13
+     * the state read on that word still said unplugged, and the wallpaper stayed still on the charger).
+     */
+    private var plug = false
+    private val settled = Runnable { app?.let { plug = plugged(it); check(it) } }
+
     fun on(c: Context) = Prefs.of(c).getBoolean(KEY, true)
     fun setOn(c: Context, v: Boolean) { Prefs.of(c).edit().putBoolean(KEY, v).apply(); check(c) }
 
@@ -68,6 +76,10 @@ object Quiete {
 
     private val word = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
+            if (i.action == Intent.ACTION_POWER_CONNECTED || i.action == Intent.ACTION_POWER_DISCONNECTED) {
+                plug = i.action == Intent.ACTION_POWER_CONNECTED
+                main.removeCallbacks(settled); main.postDelayed(settled, 2000L)
+            }
             check(c)
             if (i.action == CHANGED || i.action == Intent.ACTION_POWER_DISCONNECTED) ask(c)
         }
@@ -79,6 +91,7 @@ object Quiete {
         heard += h
         if (app == null) {
             app = a
+            plug = plugged(a)
             val f = IntentFilter().apply {
                 addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
                 addAction(Intent.ACTION_POWER_CONNECTED)
@@ -99,13 +112,14 @@ object Quiete {
 
     /** The wallpaper has come into view: a last look before anything on it moves. */
     @JvmStatic fun look(c: Context) {
+        plug = plugged(c)
         check(c)
         if (SystemClock.elapsedRealtime() - askedAt > ASK_AGAIN) ask(c)
     }
 
     private fun check(c: Context) {
-        val s = saver(c); val l = lamp(c); val p = plugged(c)
-        val still = QuieteRules.still(on(c), s, l, p)
+        val s = saver(c)
+        val still = QuieteRules.still(on(c), s, lamp(c), plug)
         if (still == now) return
         now = still
         Log.i(SolcoRenderer.TAG, if (still) "Quiete: still, for ${if (s) "Battery Saver" else "the reserve lamp"}" else "Quiete: moving again")
