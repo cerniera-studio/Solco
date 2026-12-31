@@ -133,18 +133,24 @@ adb shell input keyevent KEYCODE_HOME; sleep 2
 mark; adb shell cmd power set-mode 0; heard "Quiete: moving again" "Battery Saver off sets it free"
 same 1 && fail "Quiete: the water didn't start again" || say "ok: the water runs again"
 # The lamp: under a tenth of the battery always lights it
-mark; adb shell dumpsys battery set level 7; adb shell am start -W -n com.cerniera.riserva/.MainActivity >/dev/null; sleep 5
-adb shell cmd power set-mode 0; adb shell input keyevent KEYCODE_HOME
+# Riserva's meter is Fold Taskbar, so the reading is sent as it sends one: the battery's own level can't be faked here
+reading() { adb shell am broadcast -n com.cerniera.riserva/.Reading -a com.cerniera.riserva.READING --el t "$(adb shell date +%s | tr -d '\r')000" --es state cover --ei level "$1" --ei charge 0 --ei current -400000 --ez charging false >/dev/null; }
+adb shell am start -W -n com.cerniera.riserva/.MainActivity >/dev/null; sleep 4; adb shell input keyevent KEYCODE_HOME; sleep 2
+mark; reading 7
 heard "Quiete: still, for the reserve lamp" "Riserva's reserve lamp is heard"; sleep 14; same && say "ok: still by the lamp" || fail "Quiete: moving under the lamp"
-mark; adb shell dumpsys battery set level 70; adb shell am start -W -n com.cerniera.riserva/.MainActivity >/dev/null; sleep 5; adb shell input keyevent KEYCODE_HOME
-heard "Quiete: moving again" "the lamp out sets it free"
+mark; adb shell dumpsys battery set ac 1; heard "Quiete: moving again" "plugging in sets it free"
+mark; adb shell dumpsys battery unplug; heard "Quiete: still, for the reserve lamp" "unplugged, the lamp still lit stills it again"
+mark; reading 70; heard "Quiete: moving again" "the lamp out sets it free"
 # Sipario, and a style that folds, under Battery Saver from the start
 adb shell cmd power set-mode 1; adb shell wm size 1080x2520; sleep 3; mark; wear ORBITA VISCONTI "$WX"
 adb shell wm size 1968x2184; heard "Quiete: the fold passes in stillness" "Orbita's fold passes in stillness"; same && say "ok: Orbita still" || fail "Quiete: Orbita moves"; shot quiete-orbita
 adb shell wm size 1080x2520; sleep 3
 adb shell am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT $S/.SiparioWallpaperService >/dev/null
 sleep 8; tap_text "Set wallpaper" || fail "no Set wallpaper button for Sipario"; sleep 2; tap_text "Home and lock screens" || tap_text "Home screen" || true
-sleep 4; adb shell input keyevent KEYCODE_HOME; sleep 3; mark; adb shell wm size 1968x2184
+sleep 4; adb shell input keyevent KEYCODE_HOME; sleep 2
+# Android 13's emulator can leave a new wallpaper with no surface until the screen has been off and on (see wear)
+adb shell input keyevent KEYCODE_SLEEP; sleep 3; adb shell input keyevent KEYCODE_WAKEUP; sleep 1; adb shell wm dismiss-keyguard; sleep 1; adb shell input keyevent KEYCODE_HOME; sleep 4
+mark; adb shell wm size 1968x2184
 heard "Quiete: Sipario's fold passes in stillness" "Sipario's fold passes in stillness"; adb shell input tap 1400 1400; same && say "ok: Sipario still" || fail "Quiete: Sipario moves"; shot quiete-sipario
 adb shell cmd power set-mode 0; adb shell dumpsys battery reset; adb shell wm size 1080x2520; rm -f q1.raw q2.raw
 adb logcat -b crash -d > home-crash.txt; grep -q "$S" home-crash.txt && { fail "a crash"; head -40 home-crash.txt; }
