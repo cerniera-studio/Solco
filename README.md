@@ -34,6 +34,7 @@ A style and a finish for each day of the week. Turn it on in Settings and the we
 - **The fold** (Indole, 17 Dec 2026): each style answers the hinge in its own way. Orbita's grain swirls along its rings and Marea keeps that swirl. Crinale's week rises out of the ground, one day after another, each ridge hiding what stands behind it; Scia's water parts from the hinge in a long swell; Deserto's crest sheds a slip of sand down the face; Orma replays the day's walk, print by print; Sentiero's gravel is raked again, round the day's paths. Opening and closing run opposite ways, and a fast fold is quicker and bolder. Each comes to rest exactly as the wallpaper was, and, Scia's water aside, nothing runs after.
 - **Concentrato** (on by default): a fast fold leaves the bands emptier for a moment, read from the hinge sensor.
 - **Touch:** grain yields under a finger and springs back.
+- **Quiete** (31 Dec 2026, on by default): while Battery Saver (Samsung's Power saving) is on, or Riserva's reserve lamp is lit, nothing moves: no fold, no answer to a finger, no water, no swell, no dawn arrival. What was moving settles first. The sun and moon keep their true place, redrawn once a minute. Sipario goes still too, each scene standing complete. Riserva says only whether its lamp is lit.
 - **Copertina** (Half by default): while music plays, the grain and the disc take the colours of the sleeve, each grain keeping its finish's lightness, and return to the finish when it stops. The two colours come from Fold Widgets, which reads the artwork; only the colours cross. Settings has A touch, Half, Full or Off, and Show me plays five made-up sleeves on the preview.
 
 ## Finishes
@@ -75,6 +76,7 @@ At the foot of Settings: whether the wallpaper has drawn on the cover screen and
 | File | What it does |
 |---|---|
 | `Scene.kt` | The grain: where each grain lives, Solco's bands, the fold's stir, touch, the spring home |
+| `Quiete.kt` | When the wallpaper goes still: Battery Saver and Riserva's reserve lamp |
 | `Scia.kt` | Scia's sea: its waves, swells, clock and light, and the same sums for the graphics chip |
 | `Crinale.kt` | Crinale's week: the ridges' shape, light and rise |
 | `SolcoRenderer.kt` | Draws with the GPU: ground and grooves, grain as points, the disc |

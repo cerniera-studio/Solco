@@ -188,6 +188,14 @@ public class SolcoWallpaperService extends WallpaperService {
             }
         };
 
+        /** Quiete: Battery Saver or Riserva's reserve lamp has come on, or gone. */
+        private final Quiete.Heard quiete = still -> {
+            GLView v = view;
+            if (v == null) return;
+            v.queueEvent(() -> renderer.hush(still));
+            v.requestRender();
+        };
+
         /** Whether a frame has been asked for and not yet drawn. */
         private final java.util.concurrent.atomic.AtomicBoolean asked = new java.util.concurrent.atomic.AtomicBoolean();
 
@@ -252,6 +260,8 @@ public class SolcoWallpaperService extends WallpaperService {
             Prefs.of(c).registerOnSharedPreferenceChangeListener(this);
             renderer.setPreview(isPreview());
             renderer.locked(keyguardLocked());
+            Quiete.listen(c, quiete);
+            view.queueEvent(() -> renderer.hush(Quiete.getNow()));
             IntentFilter lf = new IntentFilter();
             lf.addAction(Intent.ACTION_SCREEN_OFF);
             lf.addAction(Intent.ACTION_SCREEN_ON);
@@ -316,6 +326,8 @@ public class SolcoWallpaperService extends WallpaperService {
             renderer.setVisible(v);
             if (v) {
                 view.onResume();
+                // Before the fold is heard of, so a still wallpaper never starts to move
+                Quiete.look(SolcoWallpaperService.this);
                 listen(true);
                 // Orma: physical activity may have been allowed in Settings since the service began
                 countSteps();
@@ -413,6 +425,7 @@ public class SolcoWallpaperService extends WallpaperService {
             Trail.INSTANCE.save(SolcoWallpaperService.this);
             try { SolcoWallpaperService.this.unregisterReceiver(lock); } catch (IllegalArgumentException ignored) { }
             handler.removeCallbacks(unlocking);
+            Quiete.unlisten(quiete);
             listen(false);
             FoldWatch.unlisten();
             if (view != null) {

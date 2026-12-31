@@ -18,6 +18,14 @@ Things the emulator can't show, checked by hand on the Galaxy Z Fold 8 Ultra. Of
 - [x] While the phone charges, the water never stops
 - [x] After a day of use, Solco's share of the battery is no higher than you're happy with
 
+## Quiete: stillness
+
+- [ ] With Power saving on, unfolding and folding pass with no movement, and a finger gets no answer <!-- giro: main -->
+- [ ] Turned on while Scia's water runs, the water slows to stillness rather than stopping dead <!-- giro: cover -->
+- [ ] Power saving off: everything moves again <!-- giro: main -->
+- [ ] When Riserva's reserve lamp lights, the wallpaper goes still, and plugging in sets it free
+- [ ] Settings, Motion, Quiete says why it is still
+
 ## Crinale: the week's ridges
 
 - [ ] The ridges stand where you really had the phone open, and today's grows through the day <!-- giro: main -->

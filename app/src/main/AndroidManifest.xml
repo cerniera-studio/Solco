@@ -16,6 +16,8 @@
     <queries>
         <!-- By package: a second provider entry clashes with the Kit's in the manifest merger -->
         <package android:name="com.fergusonconsultancy.foldwidgets" />
+        <!-- Quiete (31 Dec 2026): whether Riserva's reserve lamp is lit -->
+        <package android:name="com.cerniera.riserva" />
     </queries>
 
     <application

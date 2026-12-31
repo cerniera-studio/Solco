@@ -110,6 +110,8 @@ class SiparioActivity : Activity() {
 
         screen.section("Motion")
         screen.add(concentratoCard("A fast fold plays the arrival a third quicker, with less of the ornament. Shared with Solco.") { showFlick() })
+        quiete = QuieteCard(this)
+        screen.add(quiete!!.view, px(14))
 
         diag = text("", 12.5f, Kit.MUTED)
         screen.add(Fold(this, "Diagnostics", "What the wallpaper has seen on this phone").apply { body.addView(diag) }, px(30))
@@ -119,6 +121,10 @@ class SiparioActivity : Activity() {
         stage.record(root, preview, action)
         describe(Prefs.act(this))
     }
+
+    private var quiete: QuieteCard? = null
+    override fun onStart() { super.onStart(); quiete?.open() }
+    override fun onStop() { quiete?.close(); super.onStop() }
 
     override fun onResume() {
         super.onResume()
@@ -188,7 +194,7 @@ class SiparioActivity : Activity() {
             "One world" to "Each scene is one world across both screens: a touch on one half can move something on the other.",
             "A fast fold" to "A fast fold plays the arrival a third quicker with a quarter of the ornament. The trajectory stays.",
             "Nothing to press" to "No controls on the scenes. Folded, a quiet scene; unfolding adds the rest of the story and never zooms.",
-            "Nothing moves at rest" to "A scene draws on a fold, a touch, or a minute's change of light, and is still otherwise.",
+            "Nothing moves at rest" to "A scene draws on a fold, a touch, or a minute's change of light, and is still otherwise. While Power saving is on, or Riserva's reserve lamp is lit, it draws on the minute alone, and each scene stands complete.",
         )
     }
 }
