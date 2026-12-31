@@ -20,9 +20,12 @@ shape() {  # WxH (upright) dpi rotation
   sleep 3
 }
 
-check() {  # a slow emulator can be read between two layout passes: one more look before it counts as a failure
-  out=$(look "$1")
-  case "$out" in *::error::*) sleep 8; out=$(look "$1");; esac
+check() {  # a slow emulator can be read between two layout passes: looked at again before it counts as a failure
+  # Five looks (31 Dec 2026): the first launch here stalls for ten seconds or more, on main too, and one more look was too few
+  for again in 1 2 3 4 5; do
+    out=$(look "$1")
+    case "$out" in *::error::*) sleep 8;; *) break;; esac
+  done
   echo "$out"
 }
 
