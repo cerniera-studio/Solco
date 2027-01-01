@@ -256,18 +256,31 @@ for cl in 0 50 100; do
   adb shell am start -W -n $PKG/.SettingsActivity --es night 2026-11-19T23:30:00Z >/dev/null; sleep 7
   adb exec-out screencap -p > shot-velatura-night-$cl.png
 done
-# The disc made of grain (24 Dec 2026), on the three styles whose grain runs beneath it: the wallpaper itself under half
+# The disc made of grain (24 Dec 2026), on the style whose grain runs beneath it: the wallpaper itself under half
 # cloud and overcast on the cover, overcast on the main screen, and the noon sun in Settings
 REC="<string name=\"trail_c\">$TRAIL</string><long name=\"steps_day\" value=\"$STEPDAY\" /><string name=\"steps_min\">$STEPMIN</string>"
 adb shell dumpsys battery set level 55
-for st in MAREA SENTIERO ORMA; do
+for st in MAREA; do
   for cl in 50 100; do prefs "<string name=\"style\">$st</string><string name=\"finish\">CARBONIO</string>$REC$(wx $cl)"; shoot "shot-sand-$st-$cl.png"; done
   adb shell am start -W -n $PKG/.SettingsActivity --es night 2026-12-24T12:00:00Z >/dev/null; sleep 6; adb exec-out screencap -p > shot-sand-$st-sun.png
   adb shell input keyevent KEYCODE_HOME
 done
 adb shell wm size 2256x2504; sleep 2
-for st in MAREA SENTIERO ORMA; do prefs "<string name=\"style\">$st</string><string name=\"finish\">VISCONTI</string>$REC$(wx 100)"; shoot "shot-sand-$st-main.png"; done
+for st in MAREA; do prefs "<string name=\"style\">$st</string><string name=\"finish\">VISCONTI</string>$REC$(wx 100)"; shoot "shot-sand-$st-main.png"; done
 adb shell dumpsys battery reset; adb shell wm size 1080x2520; sleep 2
+# One sky over smooth sand (1 Jan 2027): Deserto, Orma and Sentiero on both screens and the cover turned, clear and overcast,
+# by day and by night in Settings, with the sand caught as it moves under a fold, and at rest again after it
+for sz in 1080x2520 2256x2504 2520x1080; do
+  adb shell wm size $sz; sleep 2
+  for st in DESERTO ORMA SENTIERO; do
+    for cl in 10 100; do prefs "<string name=\"style\">$st</string><string name=\"finish\">TABACCO</string>$REC$(wx $cl)"; shoot "shot-land-$st-${sz%x*}-$cl.png"; done
+    for at in 2027-01-01T10:15:00Z 2027-01-16T19:00:00Z 2027-01-16T16:40:00Z; do
+      adb shell am start -W -n $PKG/.SettingsActivity --es night $at >/dev/null; sleep 6
+      adb exec-out screencap -p > "shot-land-$st-${sz%x*}-${at:5:5}-${at:11:2}.png"; adb shell input keyevent KEYCODE_HOME; adb shell am force-stop $PKG
+    done
+  done
+done
+adb shell wm size 1080x2520; sleep 2
 # Crinale and Scia (25 Dec 2026): both screens and the cover turned, clear and overcast, calm and in a wind; the noon sun
 # in Settings; Scia's water frame by frame, a finger on it, still after its time and running on while it charges
 blow() { echo "<string name=\"wx\">0:0:3:$1:$2:250:$(date +%s):0</string>"; }

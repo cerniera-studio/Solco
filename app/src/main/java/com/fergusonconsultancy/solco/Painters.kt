@@ -21,9 +21,14 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** The ground, and for Orbita the fine grooves of the inner field, kept faint so widgets stay legible. */
+/**
+ * What lies under the grain: the ground, and for Orbita the fine grooves of the inner field, kept faint so widgets
+ * stay legible. For Deserto, Orma and Sentiero it is the whole scene, sand and sky (see [Land]), under [veil] of cloud;
+ * [tint]: it takes Copertina's colours, as the grain does.
+ */
 object Backdrop {
-    fun paint(s: Scene, f: Finish): Bitmap {
+    fun paint(s: Scene, f: Finish, veil: Float = 0f, tint: Boolean = false): Bitmap {
+        s.land?.let { return land(s, it, f, veil, tint) }
         val b = Bitmap.createBitmap(s.w, s.h, Bitmap.Config.ARGB_8888)
         val c = Canvas(b)
         c.drawColor(f.ground or 0xFF000000.toInt())
@@ -39,6 +44,23 @@ object Backdrop {
             }
         }
         return b
+    }
+
+    private fun land(s: Scene, ld: Land, f: Finish, veil: Float, tint: Boolean): Bitmap {
+        val sleeve = if (tint) Copertina.colours else null
+        val t = if (sleeve == null) Land.tones(f)
+            else Land.tones(f, { c, i -> CopertinaRules.tint(c, sleeve[i], Copertina.amount) }, Copertina.disc(f.discDay, true), Copertina.disc(f.discNight, false))
+        val px = ld.paint(t, veil)
+        // Each loose grain takes the tone of the sand it lies in, so it is that sand that is seen to move
+        fun light(c: Int) = ((c shr 16) and 0xFF) * 3 + ((c shr 8) and 0xFF) * 6 + (c and 0xFF)
+        val steps = IntArray(8) { light(ld.palette[it]) }
+        for (i in 0 until s.n) {
+            val l = light(px[s.hy[i].toInt().coerceIn(0, s.h - 1) * s.w + s.hx[i].toInt().coerceIn(0, s.w - 1)])
+            var b = 0
+            for (q in 1 until 8) if (abs(steps[q] - l) < abs(steps[b] - l)) b = q
+            s.tone[i] = min(7, b + 1).toByte() // one step up, as it catches the light
+        }
+        return Bitmap.createBitmap(px, s.w, s.h, Bitmap.Config.ARGB_8888)
     }
 }
 
@@ -238,6 +260,9 @@ object SparkPainter {
     fun width(size: Float, dp: Float) = (10f + 14f * size) * dp
 }
 
+/** Concentrato on smooth sand: how far the scene falls into the dark when all its grain would have gone. */
+const val SAND_FALL = .6f
+
 /** Draws a scene with a Canvas, for the settings preview and its tiles. The wallpaper uses the GPU. */
 class ScenePainter {
     private var buf = Array(6) { FloatArray(0) }
@@ -250,17 +275,24 @@ class ScenePainter {
 
     fun draw(cv: Canvas, s: Scene, f: Finish, back: Bitmap, disc: Bitmap?, dx: Float, dy: Float, dot: Float,
              sparks: List<FloatArray> = emptyList(), spark: Bitmap? = null, tint: Boolean = false,
-             was: Bitmap? = null, k: Float = 1f, seen: Float = 1f, light: Int = f.discDay) {
+             was: Bitmap? = null, k: Float = 1f, seen: Float = 1f, light: Int = f.discDay, wasBack: Bitmap? = null) {
         // Alba: while the grain rises, the grooves and the sun come up from the bare ground
         val up = s.risen
         val veil = if (up < 1f) veilPaint.apply { alpha = (up * 255).toInt() } else null
         if (veil != null) cv.drawColor(f.ground or 0xFF000000.toInt())
-        cv.drawBitmap(back, 0f, 0f, veil)
+        if (s.land != null) {
+            // Concentrato: a fast fold lets the whole scene fall towards the dark, and it fills back in
+            val held = up * (1f - SAND_FALL * s.empty)
+            if (held < 1f) { cv.drawColor(f.ground or 0xFF000000.toInt()); landPaint.alpha = (held * 255).toInt() } else landPaint.alpha = 255
+            if (wasBack != null && k < 1f) { cv.drawBitmap(wasBack, 0f, 0f, null); landPaint.alpha = (k * 255).toInt() }
+            cv.drawBitmap(back, 0f, 0f, landPaint)
+            loose(cv, s, dot)
+        } else cv.drawBitmap(back, 0f, 0f, veil)
         if (buf[0].size < s.n * 2) buf = Array(6) { FloatArray(s.n * 2) }
         cnt.fill(0)
         val e = s.empty
         val se = s.sea
-        for (i in 0 until (se?.from ?: s.n)) {
+        for (i in 0 until (if (s.land != null) 0 else se?.from ?: s.n)) {
             val faded = e > 0f && s.hash[i] < e + .04f
             val bi = s.col[i] * 2 + (if (faded) 1 else 0)
             buf[bi][cnt[bi]++] = s.hx[i] + s.ox[i]
@@ -286,6 +318,29 @@ class ScenePainter {
             val hw = p[2] / 2f
             sparkPaint.alpha = (up.coerceIn(0f, 1f) * seen * 255).toInt()
             cv.drawBitmap(spark, null, RectF(p[0] - hw, p[1] - hw, p[0] + hw, p[1] + hw), sparkPaint)
+        }
+    }
+
+    private val landPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private var flown = Array(0) { FloatArray(0) }
+    private val fn = IntArray(24)
+
+    /** Deserto, Orma and Sentiero: the sand that is off its place, in its own tone, clearer the further it has gone. */
+    private fun loose(cv: Canvas, s: Scene, dot: Float) {
+        val ld = s.land ?: return
+        fn.fill(0)
+        if (flown.isEmpty()) flown = Array(24) { FloatArray(512) }
+        for (i in 0 until s.n) {
+            val off = hypot(s.ox[i], s.oy[i])
+            if (off < .35f * s.dp || (s.empty > 0f && s.hash[i] < s.empty)) continue
+            val b = s.tone[i] * 3 + (if (off < 1.2f * s.dp) 0 else if (off < 2.4f * s.dp) 1 else 2)
+            if (fn[b] + 2 > flown[b].size) flown[b] = flown[b].copyOf(flown[b].size * 2)
+            flown[b][fn[b]++] = s.hx[i] + s.ox[i]; flown[b][fn[b]++] = s.hy[i] + s.oy[i]
+        }
+        paint.strokeWidth = max(1f, dot * .76f)
+        for (b in 0 until 24) if (fn[b] > 0) {
+            paint.color = withAlpha(ld.palette[b / 3], .28f + .3f * (b % 3))
+            cv.drawPoints(flown[b], 0, fn[b], paint)
         }
     }
 

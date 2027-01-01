@@ -42,10 +42,16 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
     private var progPts = 0
     private var progTex = 0
     private val vbo = IntArray(3)
-    private val tex = IntArray(5)
+    private val tex = IntArray(6)
     private var progGlaze = 0
     /** Scia's water, worked out grain by grain on the graphics chip (see [Sea]). */
     private var progSea = 0
+    /** Deserto, Orma and Sentiero: the sand that moves, seen only while it is off its place. */
+    private var progSand = 0
+    /** Smooth sand: when a new picture began to melt in over the last (0 at rest), whether a picture is up, and the cloud it was painted under. */
+    private var meltAt = 0L
+    private var pictured = false
+    @Volatile private var builtVeil = 0f
     /** Whether Scia was in sight on the last frame, so its water sets off when you look; and whether its grain has been handed over. */
     private var seen = false
     private var seaLaid = false
@@ -75,7 +81,9 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         GLES20.glGenBuffers(3, vbo, 0)
         progGlaze = program(GLAZE_V, GLAZE_F)
         progSea = program(Sea.SEA_V, PTS_F)
-        GLES20.glGenTextures(5, tex, 0)
+        progSand = program(SAND_V, PTS_F)
+        meltAt = 0L; pictured = false
+        GLES20.glGenTextures(6, tex, 0)
         discOf = null
         glowLevel = -1
         dirtyBuild = true
@@ -241,20 +249,22 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
                 builtCopertina = Copertina.read(ctx)
                 val sc = Scene(bw, bh, dp, style, level = lvl, charging = chg && !quiet, rotation = rotation,
                     week = if (style == Style.CRINALE) Growth.week(ctx) else emptyArray(), weekNow = Ridges.now(),
-                    sky = if (style == Style.DESERTO || style == Style.ORMA || style == Style.SCIA || style == Style.CRINALE) Sky.now(Prefs.notturno(ctx)) else null,
+                    sky = if (style.smooth || style == Style.SCIA || style == Style.CRINALE) Sky.now(Prefs.notturno(ctx)) else null,
                     weather = wx,
                     trail = if (style == Style.SENTIERO) Trail.points(ctx, FoldWatch.tall(bw, bh)) else FloatArray(0),
                     walk = if (style == Style.ORMA) Steps.today(ctx) else FloatArray(0), walkNow = Steps.nowMinute(), walkDay = LocalDate.now().toEpochDay(),
                     gusts = if (style == Style.ORMA) Gusts.today(ctx) else FloatArray(0))
+                if (style.smooth) builtVeil = Velatura.veil(ctx)
+                val back = Backdrop.paint(sc, f, builtVeil, tint = true)
+                val ld = sc.land
                 val cols = FloatArray(sc.n * 4)
                 for (i in 0 until sc.n) {
-                    val c = Copertina.grain(f, sc.col[i].toInt())
+                    val c = if (ld != null) ld.palette[sc.tone[i].toInt()] else Copertina.grain(f, sc.col[i].toInt())
                     cols[4 * i] = ((c shr 16) and 0xFF) / 255f
                     cols[4 * i + 1] = ((c shr 8) and 0xFF) / 255f
                     cols[4 * i + 2] = (c and 0xFF) / 255f
                     cols[4 * i + 3] = sc.hash[i]
                 }
-                val back = Backdrop.paint(sc, f)
                 ready = Prepared(bw, bh, sc, f, cols, back, SystemClock.elapsedRealtime() - t0)
             } catch (t: Throwable) {
                 Gpu.failed(ctx, "Building the wallpaper (${bw}x$bh)", t)
@@ -282,6 +292,14 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         posBuf = ByteBuffer.allocateDirect(posArr.size.coerceAtLeast(1) * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo[0])
         GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, posArr.size * 4, null, GLES20.GL_DYNAMIC_DRAW)
+        if (s.land != null) {
+            // Where each grain belongs: the chip shows it only by how far it is from there
+            val home = ByteBuffer.allocateDirect(s.n.coerceAtLeast(1) * 8).order(ByteOrder.nativeOrder()).asFloatBuffer()
+            for (i in 0 until s.n) { home.put(s.hx[i]); home.put(s.hy[i]) }
+            home.position(0)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo[2])
+            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, s.n * 8, home, GLES20.GL_STATIC_DRAW)
+        }
         s.sea?.let { se ->
             // The places the sea's grains hold at rest, from which the chip works out where each one floats
             val home = ByteBuffer.allocateDirect(s.n * 8).order(ByteOrder.nativeOrder()).asFloatBuffer()
@@ -293,6 +311,10 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         }
         seaLaid = false
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        // Smooth sand: the sky has moved on, or the day's marks have, and the new picture melts in over the last
+        val melts = s.land != null && pictured && scene?.let { it.land != null && it.style == s.style && it.w == s.w && it.h == s.h } == true && visible && !quiet
+        if (melts) { val t = tex[0]; tex[0] = tex[5]; tex[5] = t; meltAt = SystemClock.uptimeMillis() } else if (meltAt > 0L) { meltAt = 0L; release(tex[5]) }
+        pictured = s.land != null
         upload(tex[0], p.back)
         p.back.recycle()
         // Quiete may have begun or ended while the grain was being made
@@ -346,14 +368,10 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
     private fun paintSky() {
         val s = scene ?: return
         val sky = Sky.now(Prefs.notturno(ctx))
-        // Deserto: relit when the light crosses to the other side at noon, or night falls or lifts
-        if (s.style == Style.DESERTO && ((sky.minutes < 720) != s.litMorning || !sky.day != s.atNight)) dirtyBuild = true
+        // Deserto, Orma and Sentiero: painted again once the light has moved, the cloud has changed, or night falls or lifts
+        if (s.land?.stale(sky, Velatura.veil(ctx), builtVeil) == true) dirtyBuild = true
         // Crinale: relit from the other side at noon, and the stars come and go with the night. Scia: the wake crosses over
         if ((s.style == Style.CRINALE || s.style == Style.SCIA) && ((sky.minutes < 720) != s.litMorning || !sky.day != s.atNight)) dirtyBuild = true
-        // Deserto: relit as the light climbs or sinks, so the shade draws in towards noon and lengthens after
-        if (s.style == Style.DESERTO && kotlin.math.abs(sky.alt - s.litAlt) > .05f) dirtyBuild = true
-        // Orma: the prints are lit from the other side once the sun passes noon
-        if (s.style == Style.ORMA && (sky.minutes < 720) != s.litMorning) dirtyBuild = true
         disc = s.disc(sky)
         s.shine(sky)
         lightDay = sky.day
@@ -433,12 +451,22 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         val moving = s.step(now)
         // Alba: the grooves and the sun come up from the bare ground as the grain rises
         val up = s.risen
+        // Concentrato on smooth sand: the scene falls towards the dark and fills back in
+        val held = if (s.land != null) up * (1f - SAND_FALL * s.empty) else up
+        val melt = if (meltAt > 0L) ((now - meltAt) / MELT).coerceIn(0f, 1f) else 1f
+        if (meltAt > 0L && melt >= 1f) { meltAt = 0L; release(tex[5]); stillDue = true }
 
-        if (up < 1f) {
+        if (held < 1f) {
             clearToGround()
             GLES20.glEnable(GLES20.GL_BLEND)
             GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-            drawQuad(tex[0], 0f, 0f, w.toFloat(), h.toFloat(), up)
+            drawQuad(tex[0], 0f, 0f, w.toFloat(), h.toFloat(), held)
+        } else if (melt < 1f) {
+            GLES20.glDisable(GLES20.GL_BLEND)
+            drawQuad(tex[5], 0f, 0f, w.toFloat(), h.toFloat())
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            drawQuad(tex[0], 0f, 0f, w.toFloat(), h.toFloat(), melt * melt * (3f - 2f * melt))
         } else {
             GLES20.glDisable(GLES20.GL_BLEND)
             drawQuad(tex[0], 0f, 0f, w.toFloat(), h.toFloat())
@@ -447,7 +475,10 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         val pb = posBuf
-        if (s.n > 0 && pb != null) {
+        if (s.land != null) {
+            // At rest the surface is whole and there is nothing to draw
+            if (moving && pb != null && s.n > 0) { s.positions(posArr); pb.position(0); pb.put(posArr, 0, s.n * 2); pb.position(0); drawSand(s, pb) }
+        } else if (s.n > 0 && pb != null) {
             val se = s.sea
             // Scia's grain is handed over once: from then on the chip moves it, and only the dawn's arrival needs it again
             val hand = se == null || !seaLaid || rose
@@ -490,7 +521,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         for (p in sparks) { val hw = p[2] / 2f; drawQuad(tex[3], p[0] - hw, p[1] - hw, p[0] + hw, p[1] + hw, up * seen) }
 
         // A still for the family's glass (27 Nov 2026): after a build, then now and then; never while locked
-        if (!locked && !preview && !dirtyBuild && !building && !s.rising && !s.folding && !gliding && (stillDue || s.sea?.pace.let { it == null || it == 0f })) {
+        if (!locked && !preview && !dirtyBuild && !building && !s.rising && !s.folding && !gliding && meltAt == 0L && !(s.land != null && moving) && (stillDue || s.sea?.pace.let { it == null || it == 0f })) {
             runCatching { Still.maybe(ctx, w, h, s.cover, fresh = stillDue) }.onFailure { Log.w(TAG, "still", it) }
             stillDue = false
         }
@@ -500,7 +531,36 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
             if (err != GLES20.GL_NO_ERROR) Gpu.glError(ctx, "GL error 0x${Integer.toHexString(err)} on the first frame, ${w}x$h")
             Gpu.drew(ctx, s.cover, "${w}x$h, ${s.n} grains, built in $lastBuildMs ms")
         }
-        if (moving || gliding) wake.run()
+        if (moving || gliding || meltAt > 0L) wake.run()
+    }
+
+    /** The sand that is moving, over the smooth surface it came from. */
+    private fun drawSand(s: Scene, pb: FloatBuffer) {
+        GLES20.glUseProgram(progSand)
+        fun u(n: String) = GLES20.glGetUniformLocation(progSand, n)
+        val aHome = GLES20.glGetAttribLocation(progSand, "aHome")
+        val aPos = GLES20.glGetAttribLocation(progSand, "aPos")
+        val aCol = GLES20.glGetAttribLocation(progSand, "aCol")
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo[0])
+        GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, s.n * 8, pb)
+        for ((a, b, n) in listOf(Triple(aHome, vbo[2], 2), Triple(aPos, vbo[0], 2), Triple(aCol, vbo[1], 4))) {
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, b)
+            GLES20.glEnableVertexAttribArray(a)
+            GLES20.glVertexAttribPointer(a, n, GLES20.GL_FLOAT, false, 0, 0)
+        }
+        GLES20.glUniform2f(u("uRes"), w.toFloat(), h.toFloat())
+        GLES20.glUniform1f(u("uSize"), max(1f, (s.dp * .8f).roundToInt().toFloat()))
+        GLES20.glUniform1f(u("uEmpty"), s.empty)
+        GLES20.glUniform1f(u("uDp"), s.dp)
+        GLES20.glDrawArrays(GLES20.GL_POINTS, 0, s.n)
+        for (a in intArrayOf(aHome, aPos, aCol)) GLES20.glDisableVertexAttribArray(a)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+    }
+
+    /** Gives back a picture's memory. */
+    private fun release(t: Int) {
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, t)
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, 1, 1, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
     }
 
     /** Scia's water: the numbers this frame's sea is made of, and one call; the chip does the rest. */
@@ -643,6 +703,27 @@ void main() {
     float a = 1.0;
     if (uEmpty > 0.0) a = clamp(0.25 + 0.75 * (aCol.a - uEmpty) / 0.08, 0.25, 1.0);
     a *= uAlpha;
+    vC = vec4(aCol.rgb * a, a);
+}"""
+        /** How long a new picture takes to melt in over the last, ms. */
+        private const val MELT = 900f
+
+        // Smooth sand: a grain is clear on its place and solid a few dp off it, so sand at rest has no grain
+        private const val SAND_V = """
+attribute vec2 aHome;
+attribute vec2 aPos;
+attribute vec4 aCol;
+uniform vec2 uRes;
+uniform float uSize;
+uniform float uEmpty;
+uniform float uDp;
+varying vec4 vC;
+void main() {
+    vec2 p = aPos / uRes * 2.0 - 1.0;
+    float a = smoothstep(0.25, 2.8, length(aPos - aHome) / uDp) * 0.88;
+    if (uEmpty > 0.0) a *= clamp((aCol.a - uEmpty) / 0.08, 0.0, 1.0);
+    gl_Position = a > 0.004 ? vec4(p.x, -p.y, 0.0, 1.0) : vec4(2.0, 2.0, 0.0, 1.0);
+    gl_PointSize = uSize;
     vC = vec4(aCol.rgb * a, a);
 }"""
         private const val PTS_F = """

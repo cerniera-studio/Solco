@@ -44,6 +44,8 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
     override var maxH = c.px(460)
     private var scene: Scene? = null
     private var back: Bitmap? = null
+    /** Smooth sand: the scene as it was while the cloud comes over it. */
+    private var wasBack: Bitmap? = null
     private var disc: Bitmap? = null
     private var dpos = FloatArray(3)
     private var spark: Bitmap? = null
@@ -72,6 +74,7 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         was = disc
         wasVeil = veil
         veil = to
+        if (s.land != null) { if (wasBack !== back) wasBack?.recycle(); wasBack = back; back = Backdrop.paint(s, finish, to, tint = true) }
         if (under != null) dpos = place(s, under)
         disc = under?.let { DiscPainter.paint(finish, it, Prefs.luna(context), dpos[2], s.dp, tint = true, veil = to, sand = s.style.sandDisc) }
         glazeAt = SystemClock.uptimeMillis()
@@ -97,7 +100,8 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
             glaze(if (Velatura.veil(context) > .5f) 0f else 1f, real)
             at(SHOW_TURN) { glaze(Velatura.veil(context), real) }
         } else {
-            val noon = SkyState(true, .5f, 0f, 720)
+            // On smooth sand the night's own sky clouds over: a noon sun would hang above a moonlit dune
+            val noon = if (scene?.land != null) null else SkyState(true, .5f, 0f, 720)
             glaze(0f, noon)
             at(SHOW_CLOUD / 3) { glaze(1f, noon) }
             at(SHOW_CLOUD * 2 / 3) { glaze(Velatura.veil(context), null) }
@@ -151,7 +155,9 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         was = null; glazeAt = 0L; showing = 0
         veil = Velatura.veil(context)
         Copertina.read(context)
-        back = Backdrop.paint(s, finish)
+        if (wasBack !== back) wasBack?.recycle()
+        wasBack = null
+        back = Backdrop.paint(s, finish, veil, tint = true)
         dpos = place(s, sky)
         disc = if (sky.shown) DiscPainter.paint(finish, sky, Prefs.luna(context), dpos[2], dp, tint = true, veil = veil, sand = style.sandDisc) else null
         sparks = sky.sparks.map { s.spark(it, sky) }
@@ -190,7 +196,7 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         s.sea?.veil = v
         painter.draw(canvas, s, finish, b, disc, dpos[0], dpos[1], max(1f, s.dp * 1.05f), sparks, spark, tint = true,
             was = was, k = k, seen = VelaturaRules.spark(wasVeil) * (1f - k) + VelaturaRules.spark(veil) * k,
-            light = DiscPainter.light(finish, sky?.day != false, v, tint = true))
+            light = DiscPainter.light(finish, sky?.day != false, v, tint = true), wasBack = wasBack)
         if (moving || gliding) postInvalidateOnAnimation()
         // Scia's water runs on, so there the show is over once its swells have passed
         if ((!moving || s.sea?.quiet == true && !s.rising && s.empty == 0f) && !gliding) whenStill?.let { f -> whenStill = null; post { f() } }
