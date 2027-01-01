@@ -478,7 +478,7 @@ class Scene(
                 val d = disc(sky); val clear = d[2] + 9f * dp; val dx = b[0] - d[0]; val dy = b[1] - d[1]; val r = hypot(dx, dy)
                 if (r < clear) { b[0] = d[0] + (if (r < 1f) clear else dx / r * clear); b[1] = d[1] + (if (r < 1f) 0f else dy / r * clear) }
             }
-            return floatArrayOf(b[0], b[1], SparkPainter.width(p.size, dp))
+            return floatArrayOf(b[0], b[1], SparkPainter.width(p.size, dp) * 1.35f)
         }
         if (style == Style.SCIA || style == Style.CRINALE) {
             // Over open sky: from east on the left to west on the right, as high as each really stands

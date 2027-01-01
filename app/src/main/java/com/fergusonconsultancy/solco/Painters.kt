@@ -46,21 +46,31 @@ object Backdrop {
         return b
     }
 
-    private fun land(s: Scene, ld: Land, f: Finish, veil: Float, tint: Boolean): Bitmap {
-        val sleeve = if (tint) Copertina.colours else null
-        val t = if (sleeve == null) Land.tones(f)
-            else Land.tones(f, { c, i -> CopertinaRules.tint(c, sleeve[i], Copertina.amount) }, Copertina.disc(f.discDay, true), Copertina.disc(f.discNight, false))
-        val px = ld.paint(t, veil)
-        // Each loose grain takes the tone of the sand it lies in, so it is that sand that is seen to move
+    /** The sand's colours in [f], or in the sleeve's while music plays. */
+    private fun tones(f: Finish, tint: Boolean): Land.Tones {
+        val sleeve = (if (tint) Copertina.colours else null) ?: return Land.tones(f)
+        return Land.tones(f, { c, i -> CopertinaRules.tint(c, sleeve[i], Copertina.amount) }, Copertina.disc(f.discDay, true), Copertina.disc(f.discNight, false))
+    }
+
+    private fun land(s: Scene, ld: Land, f: Finish, veil: Float, tint: Boolean): Bitmap = land(ld, f, veil, tint) { false }.also { dress(s, f, it, tint) }
+
+    fun land(ld: Land, f: Finish, veil: Float, tint: Boolean, stop: () -> Boolean): Bitmap =
+        Bitmap.createBitmap(ld.paint(tones(f, tint), veil, stop), ld.w, ld.h, Bitmap.Config.ARGB_8888)
+
+    /** Each loose grain takes the tone of the sand it lies in, so it is that sand that is seen to move. [b] may be a smaller picture of the same scene. */
+    fun dress(s: Scene, f: Finish, b: Bitmap, tint: Boolean) {
+        val ld = s.land ?: return
+        ld.dress(tones(f, tint))
         fun light(c: Int) = ((c shr 16) and 0xFF) * 3 + ((c shr 8) and 0xFF) * 6 + (c and 0xFF)
         val steps = IntArray(8) { light(ld.palette[it]) }
+        val kx = b.width / s.w.toFloat(); val ky = b.height / s.h.toFloat()
+        val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
         for (i in 0 until s.n) {
-            val l = light(px[s.hy[i].toInt().coerceIn(0, s.h - 1) * s.w + s.hx[i].toInt().coerceIn(0, s.w - 1)])
-            var b = 0
-            for (q in 1 until 8) if (abs(steps[q] - l) < abs(steps[b] - l)) b = q
-            s.tone[i] = min(7, b + 1).toByte() // one step up, as it catches the light
+            val l = light(px[(s.hy[i] * ky).toInt().coerceIn(0, b.height - 1) * b.width + (s.hx[i] * kx).toInt().coerceIn(0, b.width - 1)])
+            var n = 0
+            for (q in 1 until 8) if (abs(steps[q] - l) < abs(steps[n] - l)) n = q
+            s.tone[i] = min(7, n + 1).toByte() // one step up, as it catches the light
         }
-        return Bitmap.createBitmap(px, s.w, s.h, Bitmap.Config.ARGB_8888)
     }
 }
 

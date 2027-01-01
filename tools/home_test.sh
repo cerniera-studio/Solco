@@ -118,6 +118,30 @@ PY
   done; return 1
 }
 heard() { local i; for i in $(seq 1 20); do adb logcat -d -s Solco:I | grep -q "$1" && { say "ok: $2"; return 0; }; sleep 1; done; fail "$2: never heard"; return 1; }
+# One sky over smooth sand (1 Jan 2027): folded and unfolded at home, the scene is up at once over the last picture, never
+# bare ground; the sand is caught moving; and at rest nothing moves at all
+bare() { # a picture with (almost) one colour across its middle is bare ground
+  python3 - "shot-home-$1.png" <<'PY'
+import sys, zlib, struct
+d = open(sys.argv[1], 'rb').read(); w, h = struct.unpack('>II', d[16:24]); n = {2: 3, 6: 4}[d[25]]; i = 8; z = b''
+while i < len(d):
+    k = struct.unpack('>I', d[i:i+4])[0]
+    if d[i+4:i+8] == b'IDAT': z += d[i+8:i+8+k]
+    i += 12 + k
+# A flat picture packs to almost nothing; sand and sky never do
+sys.exit(0 if len(z) < w * h * n * .02 else 1)
+PY
+}
+for st in DESERTO ORMA SENTIERO; do
+  adb shell wm size 1080x2520; sleep 3; mark; wear $st TABACCO "$WX"; shot sand-$st-cover
+  adb shell wm size 1968x2184; sleep 14; shot sand-$st-main; adb shell wm size 1080x2520; sleep 12
+  mark; adb shell wm size 1968x2184; for i in 1 2 3 4; do shot sand-$st-unfold-$i; done
+  adb logcat -d -s Solco:D | grep -E "picture first|still true|painted" | tail -4 | tee -a home.txt
+  adb logcat -d -s Solco:D | grep -q "kept picture" && say "ok: $st unfolds onto its kept picture" || fail "$st unfolded with no kept picture"
+  sleep 12; shot sand-$st-rest; bare sand-$st-rest && fail "$st is bare ground at rest" || say "ok: $st stands"
+  same && say "ok: $st is still at rest" || fail "$st moves at rest"
+done
+adb shell wm size 1080x2520; sleep 3
 adb shell dumpsys battery unplug; adb shell dumpsys battery set level 60; adb shell cmd power set-mode 0; adb shell settings put global low_power_trigger_level 0
 wear SCIA CARBONIO "$WX"; same 1 && fail "Quiete: the water should run before Battery Saver" || say "ok: the water runs before Battery Saver"
 mark; adb shell cmd power set-mode 1; heard "Quiete: still, for Battery Saver" "Battery Saver is heard"

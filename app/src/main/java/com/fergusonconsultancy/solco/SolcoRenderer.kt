@@ -51,6 +51,8 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
     /** Smooth sand: when a new picture began to melt in over the last (0 at rest), whether a picture is up, and the cloud it was painted under. */
     private var meltAt = 0L
     private var pictured = false
+    /** Smooth sand: whether the picture up is the finished one, which is the one the family's glass should see. */
+    private var whole = true
     @Volatile private var builtVeil = 0f
     /** Whether Scia was in sight on the last frame, so its water sets off when you look; and whether its grain has been handed over. */
     private var seen = false
@@ -218,7 +220,19 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
     @Volatile private var builtSteps = -1
 
     /** Everything a look needs, made away from the GL thread so the first frame never waits for it. */
-    private class Prepared(val w: Int, val h: Int, val scene: Scene, val finish: Finish, val cols: FloatArray, val back: Bitmap, val ms: Long)
+    private class Prepared(val w: Int, val h: Int, val scene: Scene, val finish: Finish, val cols: FloatArray, val back: Bitmap, val ms: Long,
+        /** Smooth sand: false for a rough or an earlier picture, which the finished one will melt in over. */
+        val whole: Boolean = true)
+
+    /** Smooth sand: the finished picture for a scene already up. */
+    private class Picture(val scene: Scene, val back: Bitmap, val cols: FloatArray)
+    @Volatile private var picture: Picture? = null
+
+    /**
+     * Smooth sand: the last picture painted for each screen, kept so that an unfold meets the scene and not bare ground,
+     * and painted again only once the sky or the day's marks have moved on.
+     */
+    private class Kept(val back: Bitmap, val land: Land, val finish: Finish, val sleeve: String, val veil: Float, val marks: String)
 
     private val worker = Executors.newSingleThreadExecutor()
     @Volatile private var ready: Prepared? = null
@@ -247,19 +261,20 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
                 builtTrail = Trail.version
                 builtSteps = if (style == Style.ORMA) Steps.count(ctx) else -1
                 builtCopertina = Copertina.read(ctx)
-                val sc = Scene(bw, bh, dp, style, level = lvl, charging = chg && !quiet, rotation = rotation,
+                val sky = if (style.smooth || style == Style.SCIA || style == Style.CRINALE) Sky.now(Prefs.notturno(ctx)) else null
+                fun lay(k: Int) = Scene(bw / k, bh / k, dp / k, style, level = lvl, charging = chg && !quiet, rotation = rotation,
                     week = if (style == Style.CRINALE) Growth.week(ctx) else emptyArray(), weekNow = Ridges.now(),
-                    sky = if (style.smooth || style == Style.SCIA || style == Style.CRINALE) Sky.now(Prefs.notturno(ctx)) else null,
+                    sky = sky,
                     weather = wx,
                     trail = if (style == Style.SENTIERO) Trail.points(ctx, FoldWatch.tall(bw, bh)) else FloatArray(0),
                     walk = if (style == Style.ORMA) Steps.today(ctx) else FloatArray(0), walkNow = Steps.nowMinute(), walkDay = LocalDate.now().toEpochDay(),
                     gusts = if (style == Style.ORMA) Gusts.today(ctx) else FloatArray(0))
-                if (style.smooth) builtVeil = Velatura.veil(ctx)
-                val back = Backdrop.paint(sc, f, builtVeil, tint = true)
-                val ld = sc.land
+                val sc = lay(1)
+                sc.land?.let { paintLand(sc, it, f, sky!!, t0) { lay(3) }; return@execute }
+                val back = Backdrop.paint(sc, f)
                 val cols = FloatArray(sc.n * 4)
                 for (i in 0 until sc.n) {
-                    val c = if (ld != null) ld.palette[sc.tone[i].toInt()] else Copertina.grain(f, sc.col[i].toInt())
+                    val c = Copertina.grain(f, sc.col[i].toInt())
                     cols[4 * i] = ((c shr 16) and 0xFF) / 255f
                     cols[4 * i + 1] = ((c shr 8) and 0xFF) / 255f
                     cols[4 * i + 2] = (c and 0xFF) / 255f
@@ -272,15 +287,80 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
                 Log.e(TAG, "build failed", t)
             } finally {
                 building = false
+                wake.run()
             }
+        }
+    }
+
+    /** The loose grains' colours, and the share of them each one is (Concentrato). */
+    private fun sandCols(s: Scene, ld: Land): FloatArray {
+        val cols = FloatArray(s.n * 4)
+        for (i in 0 until s.n) {
+            val c = ld.palette[s.tone[i].toInt()]
+            cols[4 * i] = ((c shr 16) and 0xFF) / 255f; cols[4 * i + 1] = ((c shr 8) and 0xFF) / 255f; cols[4 * i + 2] = (c and 0xFF) / 255f
+            cols[4 * i + 3] = s.hash[i]
+        }
+        return cols
+    }
+
+    /**
+     * Smooth sand, on the worker. A whole painting takes a moment, so where nothing of this scene is up yet the scene goes up
+     * at once over the last picture painted for this screen, or a rough one a third of the size; the sun, the planets
+     * and the fold are all there from the first, and the finished picture melts in behind them.
+     */
+    private fun paintLand(sc: Scene, ld: Land, f: Finish, sky: SkyState, t0: Long, small: () -> Scene) {
+        val veil = Velatura.veil(ctx)
+        val sleeve = builtCopertina
+        val marks = "${LocalDate.now()}|${if (sc.style == Style.SENTIERO) builtTrail else 0}|$builtSteps|$builtWx"
+        val key = sc.w.toLong() shl 32 or sc.h.toLong()
+        val kept = synchronized(album) { album[key] }?.takeIf { it.land.style == sc.style && it.finish == f && it.sleeve == sleeve }
+        val fresh = kept != null && kept.marks == marks && !kept.land.stale(sky, veil, kept.veil)
+        builtVeil = if (fresh) kept!!.veil else veil
+        val up = scene?.let { it.land != null && it.style == sc.style && it.w == sc.w && it.h == sc.h } == true && finish == f
+        fun took() = SystemClock.elapsedRealtime() - t0
+        if (fresh || !up) {
+            val first = kept?.back ?: small().let { Backdrop.land(it.land!!, f, veil, true) { false } }
+            Backdrop.dress(sc, f, first, true)
+            Log.d(TAG, "${if (fresh) "the kept picture, still true" else if (kept != null) "the kept picture first" else "a rough picture first"}, ${took()} ms")
+            ready = Prepared(sc.w, sc.h, sc, f, sandCols(sc, ld), first, took(), whole = fresh)
+            if (fresh) return
             wake.run()
         }
+        val gone = { w != sc.w || h != sc.h }
+        val back = Backdrop.land(ld, f, veil, true, gone)
+        if (gone()) return // the screen changed while it was being painted
+        synchronized(album) { album[key] = Kept(back, ld, f, sleeve, veil, marks) }
+        Backdrop.dress(sc, f, back, true)
+        val cols = sandCols(sc, ld)
+        if (up) ready = Prepared(sc.w, sc.h, sc, f, cols, back, took()) else picture = Picture(sc, back, cols)
+        Log.d(TAG, "painted ${sc.style.name} ${f.name} ${sc.w}x${sc.h} in ${took()} ms")
+    }
+
+    /** On the GL thread: the finished picture for the scene that is up, melting in over the first. */
+    private fun finishPicture(p: Picture) {
+        picture = null
+        if (scene !== p.scene) return
+        melt(p.back)
+        val cb = ByteBuffer.allocateDirect(p.cols.size.coerceAtLeast(1) * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        cb.put(p.cols).position(0)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vbo[1])
+        GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, p.cols.size * 4, cb, GLES20.GL_STATIC_DRAW)
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        whole = true
+        stillDue = true
+    }
+
+    /** Puts [b] up, melting in over the picture there now where that can be seen. */
+    private fun melt(b: Bitmap) {
+        if (visible && !quiet) { val t = tex[0]; tex[0] = tex[5]; tex[5] = t; meltAt = SystemClock.uptimeMillis() }
+        else if (meltAt > 0L) { meltAt = 0L; release(tex[5]) }
+        upload(tex[0], b)
     }
 
     /** On the GL thread: hand a finished build to the GPU. */
     private fun install(p: Prepared) {
         ready = null
-        if (p.w != w || p.h != h) { p.back.recycle(); dirtyBuild = true; return }   // the screen changed meanwhile
+        if (p.w != w || p.h != h) { if (p.scene.land == null) p.back.recycle(); dirtyBuild = true; return }   // the screen changed meanwhile
         val s = p.scene
         finish = p.finish
         dot = max(1f, (s.dp * 1.05f).roundToInt().toFloat())
@@ -312,11 +392,14 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         seaLaid = false
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         // Smooth sand: the sky has moved on, or the day's marks have, and the new picture melts in over the last
-        val melts = s.land != null && pictured && scene?.let { it.land != null && it.style == s.style && it.w == s.w && it.h == s.h } == true && visible && !quiet
-        if (melts) { val t = tex[0]; tex[0] = tex[5]; tex[5] = t; meltAt = SystemClock.uptimeMillis() } else if (meltAt > 0L) { meltAt = 0L; release(tex[5]) }
+        val over = s.land != null && pictured && scene?.let { it.land != null && it.style == s.style && it.w == s.w && it.h == s.h } == true
+        if (over) melt(p.back) else {
+            if (meltAt > 0L) { meltAt = 0L; release(tex[5]) }
+            upload(tex[0], p.back)
+        }
         pictured = s.land != null
-        upload(tex[0], p.back)
-        p.back.recycle()
+        whole = p.whole
+        if (s.land == null) p.back.recycle() // smooth sand's is kept for the next time this screen opens
         // Quiete may have begun or ended while the grain was being made
         calm(s)
         // A stir asked for while the grain was being made applies to the new grain
@@ -422,7 +505,9 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
     }
 
     private fun frame() {
-        ready?.let { install(it) }
+        // Smooth sand: a fold already running is let finish before the scene beneath it is changed
+        ready?.let { p -> if (!(p.whole && p.scene.land != null && scene?.let { it.style == p.scene.style && it.w == w && it.h == h && (it.folding || it.rising) } == true)) install(p) }
+        picture?.let { finishPicture(it) }
         if (dirtyBuild) startBuild()
         veil?.let { if (dirtyBuild || building || ready != null) { clearTo(it); return } }
         val s = scene?.takeIf { it.w == w && it.h == h } ?: run { clearToGround(); return }
@@ -521,7 +606,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         for (p in sparks) { val hw = p[2] / 2f; drawQuad(tex[3], p[0] - hw, p[1] - hw, p[0] + hw, p[1] + hw, up * seen) }
 
         // A still for the family's glass (27 Nov 2026): after a build, then now and then; never while locked
-        if (!locked && !preview && !dirtyBuild && !building && !s.rising && !s.folding && !gliding && meltAt == 0L && !(s.land != null && moving) && (stillDue || s.sea?.pace.let { it == null || it == 0f })) {
+        if (!locked && !preview && !dirtyBuild && !building && !s.rising && !s.folding && !gliding && meltAt == 0L && whole && !(s.land != null && moving) && (stillDue || s.sea?.pace.let { it == null || it == 0f })) {
             runCatching { Still.maybe(ctx, w, h, s.cover, fresh = stillDue) }.onFailure { Log.w(TAG, "still", it) }
             stillDue = false
         }
@@ -686,6 +771,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
 
     companion object {
         const val TAG = "Solco"
+        private val album = HashMap<Long, Kept>()
 
         // Pixels in, y down. A grain whose hash falls below uEmpty drops to a quarter (Concentrato).
         private const val PTS_V = """

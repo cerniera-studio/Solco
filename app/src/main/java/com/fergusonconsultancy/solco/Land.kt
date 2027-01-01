@@ -129,10 +129,10 @@ class Land(
         fun yAt(z: Float) = horizon + (eye - rise(k * z, z)) * f / z
         var z = if (dune != null) 12f else 70f
         var best = horizon; var at = 0f
-        while (z < 700f) { val y = yAt(z); if (y < best) { best = y; at = z }; z *= 1.012f }
+        while (z < 700f) { val y = yAt(z); if (y < best) { best = y; at = z }; z *= 1.03f }
         if (at == 0f) return horizon
-        var a = at / 1.014f; var b = at * 1.014f
-        repeat(18) { val p = a + (b - a) * .382f; val q = a + (b - a) * .618f; if (yAt(p) < yAt(q)) b = q else a = p }
+        var a = at / 1.035f; var b = at * 1.035f
+        repeat(19) { val p = a + (b - a) * .382f; val q = a + (b - a) * .618f; if (yAt(p) < yAt(q)) b = q else a = p }
         return min(best, yAt((a + b) / 2))
     }
 
@@ -285,24 +285,32 @@ class Land(
     /** The colours the moving grains take, from shade to light. */
     val palette = IntArray(8)
 
+    /** How bright the scene's light is, 0 to 1: the sun whole, the moon by its phase, and the stars alone faint. */
+    private val dusk = ((sky?.sunAlt ?: -30f) + 14f).coerceIn(0f, 14f) / 14f
+    private val full = (1f - cos(2 * PI * (sky?.phase ?: .5f)).toFloat()) / 2f
+    private val power = if (day) 1f else if (up) max(.42f + .40f * full, .7f * dusk) else .34f + .3f * dusk
+
+    /** Gives the moving grains the sand's colours, without painting. */
+    fun dress(t: Tones) {
+        val sh = lin(t.shade); val mid = lin(t.mid); val lit = lin(t.lit)
+        for (i in 0 until 8) { val k = .18f + .82f * i / 7f; palette[i] = srgb(ramp(k, sh, mid, lit), (.6f + .4f * power) * (1.1f + .35f * i / 7f)) }
+    }
+
     /**
      * The whole scene as one opaque picture, the sky and the sand, but not the sun, moon or planets, which hang
-     * over it and move on their own. [cloud]: the share of the sky covered, 0 to 1.
+     * over it and move on their own. [cloud]: the share of the sky covered, 0 to 1. [stop]: asked as it goes, so a
+     * screen that has changed need not wait for a picture of the last one; what is returned then is unfinished.
      */
-    fun paint(t: Tones, cloud: Float): IntArray {
+    fun paint(t: Tones, cloud: Float, stop: () -> Boolean = { false }): IntArray {
         val out = IntArray(w * h)
         val v = ease(cloud.coerceIn(0f, 1f))
         val el = Math.toRadians(elev.toDouble()); val ce = cos(el).toFloat(); val se = sin(el).toFloat()
         val lx: Float; val lz: Float
         if (dune != null) { lx = side * .97f * ce; lz = -.22f * ce } else { lx = side * .80f * ce; lz = .45f * ce }
         val top = if (dune != null) exposure(lx, se, lz) else se * 2.1f
-        val full = (1f - cos(2 * PI * (sky?.phase ?: .5f)).toFloat()) / 2f
-        val dusk = ((sky?.sunAlt ?: -30f) + 14f).coerceIn(0f, 14f) / 14f
-        val power = if (day) 1f else if (up) max(.42f + .40f * full, .7f * dusk) else .34f + .3f * dusk
         val cg = lin(t.ground); val cl = lin(t.low); val cLit = lin(t.lit); val cMid = lin(t.mid); val cSh = lin(t.shade)
         val cBody = lin(if (day) t.sun else t.moon); val cSun = lin(t.sun); val cAcc = lin(t.accent)
-        for (i in 0 until 8) { val k = .18f + .82f * i / 7f; palette[i] = srgb(ramp(k, cSh, cMid, cLit), (.6f + .4f * power) * (1.1f + .35f * i / 7f)) }
-
+        dress(t)
         val smoke = plume()
         val day2 = sky?.dayMoon
         val m2 = day2?.let { body(it.az, it.alt, rad * .86f) }
@@ -310,9 +318,17 @@ class Land(
         val sunX = across(sky?.sunAz ?: 250f)
         val strips = 48
         IntStream.range(0, strips).parallel().forEach { st ->
+            if (stop()) return@forEach
             val a = w * st / strips; val b = w * (st + 1) / strips
             var z0 = FloatArray(h); var h0 = FloatArray(h); var z1 = FloatArray(h); var h1 = FloatArray(h)
             val aux1 = FloatArray(h); val aux2 = FloatArray(h); val aux3 = FloatArray(h); val tmp = FloatArray(3); val c = FloatArray(3)
+            val sl = FloatArray(2)
+            /** The slope of the great forms at a column and distance, across and away. */
+            fun slope(x: Int, z: Float) {
+                val xw = (x + .5f - cx) * z / f; val q = max(.05f, z * .0012f); val r0 = rise(xw, z)
+                sl[0] = (rise(xw + q, z) - r0) / q; sl[1] = (rise(xw, z + q) - r0) / q
+            }
+            fun slopeAt(x: Int, y: Int, zs: FloatArray) { if (dune != null || zs[y] > 60f) slope(x, zs[y]) else { sl[0] = 0f; sl[1] = 0f } }
             column(max(0, a - 1), z0, h0, aux1, aux2, aux3, tmp)
             for (x in a until b) {
                 val line = skyline[x]
@@ -325,9 +341,9 @@ class Land(
                     if (smoke != null) { val q = smoke.at(x.toFloat(), y.toFloat()) * (.35f + .65f * power); for (i in 0..2) c[i] += (cLit[i] * .9f - c[i]) * q }
                     out[y * w + x] = pack(c, x, y, .004f)
                 }
+                var upTo = -1; var from = -1; var lowX = 0f; var lowZ = 0f; var highX = 0f; var highZ = 0f; var sharp = false
                 for (y in first until h) {
                     val z = z1[y]
-                    val xw = (x + .5f - cx) * z / f
                     val step = z / f
                     // The lie of the small relief, from the pixel beside and the pixel above
                     var gx = if (x > a || a > 0) (h1[y] - h0[y]) / step else 0f
@@ -336,9 +352,17 @@ class Land(
                     val dz = z1[yb] - z
                     var gz = if (abs(dz) > 1e-6f && abs(dz) < z * .25f) (h1[yb] - h1[y]) / dz else 0f
                     if (dune != null || z > 60f) {
-                        val q = max(.05f, z * .0012f)
-                        val r0 = rise(xw, z)
-                        gx += (rise(xw + q, z) - r0) / q; gz += (rise(xw, z + q) - r0) / q
+                        // The great slopes turn slowly, so they are worked out every third row and read between, except
+                        // where they turn sharply, as at a crest
+                        if (y >= upTo) {
+                            lowX = highX; lowZ = highZ; from = upTo
+                            upTo = min(h - 1, y + 3)
+                            if (from < first || from > y) { from = y; slope(x, z); lowX = sl[0]; lowZ = sl[1] }
+                            slopeAt(x, upTo, z1); highX = sl[0]; highZ = sl[1]
+                            sharp = abs(highX - lowX) + abs(highZ - lowZ) > .06f || y < first + 2 * dp
+                        }
+                        if (sharp) { slope(x, z); gx += sl[0]; gz += sl[1] }
+                        else { val q = if (upTo > from) (y - from).toFloat() / (upTo - from) else 0f; gx += lowX + (highX - lowX) * q; gz += lowZ + (highZ - lowZ) * q }
                     }
                     val n = 1f / sqrt(gx * gx + 1f + gz * gz)
                     var k = (max(0f, (-gx * lx + se - gz * lz) * n) / top).coerceIn(0f, 1f)
@@ -393,7 +417,7 @@ class Land(
             var yp = horizon + (eye - rise(k * zp, zp)) * f / zp
             var zq = zp
             while (y >= first && zq < 800f) {
-                zq *= if (zq > 35f && zq < 110f) 1.004f else 1.01f
+                zq *= if (zq > 35f && zq < 110f) 1.007f else 1.015f
                 val yq = horizon + (eye - rise(k * zq, zq)) * f / zq
                 if (yq < yp) {
                     while (y >= first && y + .5f >= yq) { z[y] = zp + (zq - zp) * ((yp - y - .5f) / (yp - yq)).coerceIn(0f, 1f); y-- }
