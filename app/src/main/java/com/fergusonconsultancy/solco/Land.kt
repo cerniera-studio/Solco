@@ -97,8 +97,16 @@ class Land(
                 for (j in 0 until ch) { o[j * cw + i] = s; if (j + r + 1 < ch) s += t[(j + r + 1) * cw + i]; if (j - r >= 0) s -= t[(j - r) * cw + i] } }
             return o
         }
-        val a = blur(l, 1); val an = blur(on, 1); val b = blur(blur(l, 17), 9); val bn = blur(blur(on, 17), 9)
-        return FloatArray(cw * ch) { if (on[it] == 0f) 1f else ((b[it] / max(1e-3f, bn[it])) / max(1f, a[it] / max(1e-3f, an[it]))).coerceIn(.45f, 2.4f) }
+        fun part(a: FloatArray, n: FloatArray) = FloatArray(a.size) { if (n[it] > 1e-3f) a[it] / n[it] else 0f }
+        val here = part(blur(l, 1), blur(on, 1))
+        val wide = part(blur(blur(l, 17), 9), blur(blur(on, 17), 9)); val close = part(blur(blur(l, 4), 2), blur(blur(on, 4), 2))
+        return FloatArray(cw * ch) {
+            if (on[it] == 0f || here[it] < 1f) return@FloatArray 1f
+            // Underfoot the ripples are broad; further off they are fine, and a broad change there is the dune's own light and shade, which stays
+            val near = ease((((it / cw + .5f) * touchCell - horizon) / (.45f * (h - horizon))).coerceIn(0f, 1f))
+            val g = (close[it] + (wide[it] - close[it]) * near) / here[it]
+            g.coerceIn(.72f - .27f * near, 1.35f + 1.05f * near)
+        }
     }
 
     /** Where the sand meets the sky, column by column. */
