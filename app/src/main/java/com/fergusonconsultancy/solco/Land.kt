@@ -68,6 +68,39 @@ class Land(
     }
     fun across(az: Float) = w * (.5f + round(az))
 
+    // ---- For the finger ([Furrow]) ----
+    val touchCell = max(2f, 2f * dp)
+    val touchCols = kotlin.math.ceil(w / touchCell).toInt(); val touchRows = kotlin.math.ceil(h / touchCell).toInt()
+    /**
+     * How much lighter or darker each cell would be if the ripples on it were smoothed away: 1 on level sand, under 1 on a crest.
+     * Worked out from the finished picture; null until there is one.
+     */
+    @Volatile var even: FloatArray? = null
+
+    private fun level(px: IntArray): FloatArray {
+        val cw = touchCols; val ch = touchRows; val l = FloatArray(cw * ch); val on = FloatArray(cw * ch)
+        IntStream.range(0, ch).parallel().forEach { j ->
+            for (i in 0 until cw) {
+                val xa = (i * touchCell).toInt(); val xb = min(w, ((i + 1) * touchCell).toInt()); val ya = (j * touchCell).toInt(); val yb = min(h, ((j + 1) * touchCell).toInt())
+                var s = 0; var n = 0
+                for (y in ya until yb) for (x in xa until xb) if (y > skyline[x] + 1f) { val c = px[y * w + x]; s += ((c shr 16) and 255) * 3 + ((c shr 8) and 255) * 6 + (c and 255); n++ }
+                if (n > 0) { l[j * cw + i] = s / (10f * n); on[j * cw + i] = 1f }
+            }
+        }
+        fun blur(a: FloatArray, r: Int): FloatArray {
+            val t = FloatArray(a.size); val o = FloatArray(a.size)
+            IntStream.range(0, ch).parallel().forEach { j -> var s = 0f; val b = j * cw
+                for (i in -r..r) if (i in 0 until cw) s += a[b + i]
+                for (i in 0 until cw) { t[b + i] = s; if (i + r + 1 < cw) s += a[b + i + r + 1]; if (i - r >= 0) s -= a[b + i - r] } }
+            IntStream.range(0, cw).parallel().forEach { i -> var s = 0f
+                for (j in -r..r) if (j in 0 until ch) s += t[j * cw + i]
+                for (j in 0 until ch) { o[j * cw + i] = s; if (j + r + 1 < ch) s += t[(j + r + 1) * cw + i]; if (j - r >= 0) s -= t[(j - r) * cw + i] } }
+            return o
+        }
+        val a = blur(l, 1); val an = blur(on, 1); val b = blur(blur(l, 17), 9); val bn = blur(blur(on, 17), 9)
+        return FloatArray(cw * ch) { if (on[it] == 0f) 1f else ((b[it] / max(1e-3f, bn[it])) / max(1f, a[it] / max(1e-3f, an[it]))).coerceIn(.45f, 2.4f) }
+    }
+
     /** Where the sand meets the sky, column by column. */
     val skyline = FloatArray(w)
 
@@ -447,6 +480,7 @@ class Land(
                 var s1 = z0; z0 = z1; z1 = s1; s1 = h0; h0 = h1; h1 = s1
             }
         }
+        if (!stop()) even = level(out)
         if (!day || (sky?.sunAlt ?: 0f) < -4f) stars(out, (1f - .95f * v) * (1f - dusk * .8f))
         return out
     }

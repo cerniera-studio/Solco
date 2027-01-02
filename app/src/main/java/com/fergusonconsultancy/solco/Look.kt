@@ -124,6 +124,9 @@ object Prefs {
     fun luna(c: Context) = of(c).getBoolean("luna", true)
     /** Notturno (19 Nov 2026): the real night sky. */
     fun notturno(c: Context) = of(c).getBoolean("notturno", true)
+    /** Whether the sand can be felt under the finger ([Feel]). */
+    fun feel(c: Context) = of(c).getBoolean("feel", true)
+    fun setFeel(c: Context, on: Boolean) = of(c).edit().putBoolean("feel", on).apply()
     fun concentrato(c: Context) = of(c).getBoolean("concentrato", true)
     @JvmStatic fun trigger(c: Context) = runCatching { Trigger.valueOf(of(c).getString("conc_trigger", null) ?: "FLICK") }.getOrDefault(Trigger.FLICK)
     @JvmStatic fun depth(c: Context) = runCatching { Depth.valueOf(of(c).getString("conc_depth", null) ?: "MOST") }.getOrDefault(Depth.MOST)

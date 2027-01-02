@@ -130,6 +130,9 @@ class Scene(
      */
     var land: Land? = null
         private set
+    /** Whether any loose grain is off its place, so there is something to draw over whole sand. */
+    var adrift = false
+        private set
     /** Where a finger has pressed that sand, until it fills again. */
     var furrow: Furrow? = null
         private set
@@ -768,9 +771,9 @@ class Scene(
         val fu = furrow
         fu?.touch(x, y, down)
         if (!down) { pressed = false; return }
-        // On whole sand the finger moves only the sand under it, and none of it leaves the ground
-        if (fu != null && !fu.sand(x, y, 0f)) { pressed = true; lastX = x; lastY = y; return }
-        val rho = if (fu != null) fu.reach(y) * 1.7f else 64f * dp; val push = if (fu != null) .42f else 1f; val rho2 = rho * rho
+        // On whole sand it is the surface itself that moves, grain and all; no loose grain is thrown over it
+        if (fu != null) { pressed = true; lastX = x; lastY = y; return }
+        val rho = 64f * dp; val rho2 = rho * rho
         val mvx = if (pressed) x - lastX else 0f
         val mvy = if (pressed) y - lastY else 0f
         for (i in 0 until n) {
@@ -779,9 +782,8 @@ class Scene(
             if (d2 > rho2) continue
             val d = sqrt(d2).coerceAtLeast(1f)
             val f = (1f - d / rho).let { it * it }
-            if (fu != null && !fu.sand(hx[i], hy[i], 14f * dp)) continue
-            vx[i] += (dx / d * f * 2.2f * dp + mvx * f * .18f) * push
-            vy[i] += (dy / d * f * 2.2f * dp + mvy * f * .18f) * push
+            vx[i] += dx / d * f * 2.2f * dp + mvx * f * .18f
+            vy[i] += dy / d * f * 2.2f * dp + mvy * f * .18f
         }
         pressed = true; lastX = x; lastY = y
     }
@@ -795,6 +797,7 @@ class Scene(
         // The true time since the last frame, for Scia; half a second at most, so a screen that was off isn't counted
         val real = if (last == 0L) .01667f else ((now - last) / 1000f).coerceIn(.001f, .5f)
         last = now
+        if (rising || folding) { adrift = true; furrow?.step(dt * 16.67f) }
         if (rising) { settle(now); if (!rising) last = 0L; return true }
         if (folding) { fold(now); if (!folding) last = 0L; return true }
         sea?.let {
@@ -871,6 +874,7 @@ class Scene(
             }
         }
         val filling = furrow?.step(dt * 16.67f) == true
+        adrift = energy > .01f * dp || empty > 0f
         val moving = energy > .01f * dp || pressed || empty > 0f || breathing || filling
         if (!moving) { last = 0L; if (land != null) { ox.fill(0f, 0, n); oy.fill(0f, 0, n) } }
         return moving

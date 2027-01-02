@@ -55,14 +55,13 @@ class LandTest {
     /** Sand at rest is smooth: after a fold, either way, or a finger, every grain is back where it shows nothing. */
     @Test fun movedSandComesToRest() {
         val sky = Sky.now(true, Instant.parse("2027-01-01T14:30:00Z"))
-        for (st in smooth) for (act in listOf(1, -1, 0)) {
+        for (st in smooth) for (act in listOf(1, -1)) {
             val s = scene(st, 1080, 2520, sky)
             var now = 1000L
-            if (act != 0) s.stir(act, act > 0, true, now) else s.touch(540f, 2000f, true)
+            s.stir(act, act > 0, true, now)
             var far = 0f; var ms = 0
             do {
                 now += 16; ms += 16
-                if (act == 0 && ms > 300) s.touch(540f, 2000f, false)
                 val on = s.step(now)
                 for (i in 0 until s.n) far = maxOf(far, hypot(s.ox[i], s.oy[i]))
             } while (on && ms < 9000)
@@ -134,25 +133,40 @@ class LandTest {
         }
     }
 
-    /** A finger's furrow: pressed, never above the skyline, and gone once the sand has run back. */
-    @Test fun aFurrowFillsAndNeverReachesTheSky() {
+    /** A finger in the sand: it moves the sand itself, never the sky, is felt, and is gone once the sand has run back. */
+    @Test fun aFurrowMovesTheSandAndFillsAgain() {
         val sky = Sky.now(true, java.time.Instant.parse("2027-01-02T02:24:00Z"))
-        val s = scene(Style.DESERTO, 1080, 1200, sky); val fu = s.furrow!!; val ld = s.land!!
-        ld.dress(Land.tones(Finish.TABACCO))
-        fu.touch(500f, 100f, true)
-        assertTrue("the sky takes no mark", !fu.live)
-        fu.touch(0f, 0f, false)
-        fu.touch(300f, 1100f, true); fu.touch(700f, 200f, true)
-        assertTrue("the sand does", fu.live)
-        val o = IntArray(fu.cols * fu.rows); fu.shade(o)
-        var marks = 0; val cell = fu.spanX / fu.cols
-        for (j in 0 until fu.rows) for (i in 0 until fu.cols) if (o[j * fu.cols + i] != 0) {
-            marks++
-            assertTrue("a mark above the sand", (j + 2) * cell >= ld.skyline[(i * cell).toInt().coerceIn(0, 1079)])
+        for (st in listOf(Style.DESERTO, Style.ORMA, Style.SENTIERO)) {
+            val s = scene(st, 1080, 1200, sky); val fu = s.furrow!!; val ld = s.land!!
+            ld.paint(Land.tones(Finish.TABACCO), .2f)
+            s.touch(500f, 60f, true)
+            assertTrue("$st: the sky takes no mark", !fu.live)
+            s.touch(0f, 0f, false); fu.feel()
+            s.touch(200f, 1100f, true)
+            var felt = 0
+            for (i in 1..40) { s.touch(200f + i * 15f, 1100f - i * 22f, true); if (fu.feel() > .4f) felt++; s.step(1000L + i * 16) }
+            assertTrue("$st: the sand does", fu.live)
+            assertTrue("$st: no loose grain is thrown over it", !s.adrift)
+            assertTrue("$st: its ripples are felt, $felt", felt >= 2)
+            val o = IntArray(fu.cols * fu.rows); fu.field(o)
+            var moved = 0; var dark = 0; var bright = 0
+            for (j in 0 until fu.rows) for (i in 0 until fu.cols) {
+                val c = o[j * fu.cols + i]
+                if (c == Furrow.STILL) continue
+                assertTrue("$st: a mark above the sand", (j + 1) * fu.cell >= ld.skyline[(i * fu.cell).toInt().coerceIn(0, 1079)])
+                val dx = ((c shr 8) and 255) - 128; val dy = (c and 255) - 128; val g = (c shr 16) and 255
+                if (dx * dx + dy * dy > 400) moved++
+                if (g < 70) dark++
+                if (g > 120) bright++
+                // No grain is fetched from the sky
+                val x = (i + .5f) * fu.cell - dx / 127f * fu.reach; val y = (j + .5f) * fu.cell - dy / 127f * fu.reach
+                if (dy > 2) assertTrue("$st: sky in the sand", y > ld.skyline[x.toInt().coerceIn(0, 1079)] - ld.dp)
+            }
+            assertTrue("$st: sand carried, $moved", moved > 150)
+            assertTrue("$st: it has depth, $dark dark and $bright bright", dark > 150 && bright > 150)
+            s.touch(0f, 0f, false)
+            var now = 2000L; var t = 0; while (s.step(now) && t < 600) { now += 16; t++ }
+            assertTrue("$st: filled again in ${t * 16} ms", t in 100..420 && !fu.live)
         }
-        assertTrue("seen", marks > 200)
-        fu.touch(0f, 0f, false)
-        var t = 0; while (fu.step(16f) && t < 400) t++
-        assertTrue("filled again in ${t * 16} ms", t in 60..350)
     }
 }

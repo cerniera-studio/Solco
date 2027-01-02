@@ -54,6 +54,7 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
     /** The finish of the scene now up, which may be the one before while the next is painted. */
     private var shownFinish = finish
     private val painter = ScenePainter()
+    private val feel by lazy { Feel(c, home = false) }
     // Velatura: the disc as it was while the glaze glides, the sky it hangs in, and the cloud it is under
     private var was: Bitmap? = null
     private var glazeAt = 0L
@@ -258,9 +259,11 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         val s = scene ?: return false
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { parent?.requestDisallowInterceptTouchEvent(true); s.touch(e.x, e.y, true) }
-            MotionEvent.ACTION_MOVE -> s.touch(e.x, e.y, true)
+            // Every place the finger has been since the last frame, so a quick curve stays a curve
+            MotionEvent.ACTION_MOVE -> { if (s.furrow != null) for (i in 0 until e.historySize) s.touch(e.getHistoricalX(i), e.getHistoricalY(i), true); s.touch(e.x, e.y, true) }
             else -> { s.touch(e.x, e.y, false); parent?.requestDisallowInterceptTouchEvent(false) }
         }
+        s.furrow?.let { feel.touch(e.x, e.y, e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_MOVE, it.feel()) }
         invalidate()
         return true
     }

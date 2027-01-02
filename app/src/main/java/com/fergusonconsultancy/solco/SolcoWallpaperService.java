@@ -392,7 +392,14 @@ public class SolcoWallpaperService extends WallpaperService {
                 final float x = e.getX(), y = e.getY();
                 final int a = e.getActionMasked();
                 final boolean down = a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_MOVE;
-                view.queueEvent(() -> renderer.touch(x, y, down));
+                // Every place the finger has been since the last event, so a quick curve stays a curve
+                final int n = a == MotionEvent.ACTION_MOVE ? e.getHistorySize() : 0;
+                final float[] was = new float[2 * n];
+                for (int i = 0; i < n; i++) { was[2 * i] = e.getHistoricalX(i); was[2 * i + 1] = e.getHistoricalY(i); }
+                view.queueEvent(() -> {
+                    for (int i = 0; i < n; i++) renderer.touch(was[2 * i], was[2 * i + 1], true);
+                    renderer.touch(x, y, down);
+                });
                 view.requestRender();
             }
             super.onTouchEvent(e);

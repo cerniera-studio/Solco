@@ -48,6 +48,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
     private var progSea = 0
     /** Deserto, Orma and Sentiero: the sand that moves, seen only while it is off its place. */
     private var progSand = 0
+    private var progPress = 0
     /** Smooth sand: when a new picture began to melt in over the last (0 at rest), whether a picture is up, and the cloud it was painted under. */
     private var meltAt = 0L
     private var pictured = false
@@ -84,6 +85,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         progGlaze = program(GLAZE_V, GLAZE_F)
         progSea = program(Sea.SEA_V, PTS_F)
         progSand = program(SAND_V, PTS_F)
+        progPress = program(PRESS_V, PRESS_F)
         meltAt = 0L; pictured = false
         GLES20.glGenTextures(7, tex, 0); pressedAt = 0
         discOf = null
@@ -136,6 +138,8 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
     /** The display's rotation, set by the engine before a new size arrives, so a turned screen lays out the right way. */
     @Volatile var rotation = 0
 
+    private val feel by lazy { Feel(ctx, home = true) }
+
     /** Sentiero: whether a finger is down, where it was last kept, and whether it has become a swipe. */
     private var tracking = false
     private var swiped = false
@@ -145,7 +149,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
     fun touch(x: Float, y: Float, down: Boolean) {
         val s = scene
         // Quiete: the grain gives no answer, but Sentiero still keeps the day's touches, laid on the minute
-        if (!quiet) s?.touch(x, y, down)
+        if (!quiet) { s?.touch(x, y, down); s?.furrow?.let { feel.touch(x, y, down, it.feel()) } }
         // Sentiero keeps where the finger went down, and a swipe's path every 16 dp
         if (s == null || s.style != Style.SENTIERO || !down) { tracking = false; return }
         val f = s.glassFrac(x, y)
@@ -313,6 +317,8 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         val up = scene?.let { it.land != null && it.style == sc.style && it.w == sc.w && it.h == sc.h } == true && finish == f
         fun took() = SystemClock.elapsedRealtime() - t0
         if (fresh || !up) {
+            // What the finger needs to know of a kept picture was worked out when it was painted
+            if (kept != null) ld.even = kept.land.even
             val first = kept?.back ?: small().let { Backdrop.land(it.land!!, f, veil, true) { false } }
             Backdrop.dress(sc, f, first, true)
             Log.d(TAG, "${if (fresh) "the kept picture, still true" else if (kept != null) "the kept picture first" else "a rough picture first"}, ${took()} ms")
@@ -557,7 +563,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         if (s.land != null) {
             s.furrow?.let { if (it.live) drawFurrow(it, held) }
             // At rest the surface is whole and there is nothing to draw
-            if (moving && pb != null && s.n > 0) { s.positions(posArr); pb.position(0); pb.put(posArr, 0, s.n * 2); pb.position(0); drawSand(s, pb) }
+            if (moving && s.adrift && pb != null && s.n > 0) { s.positions(posArr); pb.position(0); pb.put(posArr, 0, s.n * 2); pb.position(0); drawSand(s, pb) }
         } else if (s.n > 0 && pb != null) {
             val se = s.sea
             // Scia's grain is handed over once: from then on the chip moves it, and only the dawn's arrival needs it again
@@ -637,7 +643,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
     }
 
-    /** A finger's furrow: its light and shade, handed over each frame it is there and laid over the sand. */
+    /** A finger's furrow: where each grain under it went, and how the light falls there now, handed over each frame it is there. */
     private var pressed: Bitmap? = null
     private var relief = IntArray(0)
     /** The size of the furrow's texture as last made, 0 before the first. */
@@ -647,11 +653,37 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
             pressed?.recycle(); pressedAt = 0; relief = IntArray(fu.cols * fu.rows)
             Bitmap.createBitmap(fu.cols, fu.rows, Bitmap.Config.ARGB_8888).also { pressed = it }
         }
-        fu.shade(relief)
+        fu.field(relief)
         b.setPixels(relief, 0, fu.cols, 0, 0, fu.cols, fu.rows)
         if (pressedAt != relief.size) { upload(tex[6], b); pressedAt = relief.size }
         else { GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex[6]); GLUtils.texSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, b) }
-        drawQuad(tex[6], 0f, 0f, fu.spanX, fu.spanY, alpha)
+        val x0 = fu.left; val y0 = fu.top; val x1 = fu.right; val y1 = fu.bottom
+        quad.position(0)
+        quad.put(floatArrayOf(x0, y0, x0 / w, y0 / h, x1, y0, x1 / w, y0 / h, x0, y1, x0 / w, y1 / h, x1, y1, x1 / w, y1 / h))
+        GLES20.glUseProgram(progPress)
+        fun u(n: String) = GLES20.glGetUniformLocation(progPress, n)
+        val aPos = GLES20.glGetAttribLocation(progPress, "aPos")
+        val aUv = GLES20.glGetAttribLocation(progPress, "aUv")
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+        quad.position(0)
+        GLES20.glVertexAttribPointer(aPos, 2, GLES20.GL_FLOAT, false, 16, quad)
+        quad.position(2)
+        GLES20.glVertexAttribPointer(aUv, 2, GLES20.GL_FLOAT, false, 16, quad)
+        GLES20.glEnableVertexAttribArray(aPos)
+        GLES20.glEnableVertexAttribArray(aUv)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex[6])
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex[0])
+        GLES20.glUniform1i(u("uSand"), 0)
+        GLES20.glUniform1i(u("uPress"), 1)
+        GLES20.glUniform2f(u("uRes"), w.toFloat(), h.toFloat())
+        GLES20.glUniform2f(u("uSpan"), fu.cols * fu.cell, fu.rows * fu.cell)
+        GLES20.glUniform2f(u("uReach"), fu.reach / w, fu.reach / h)
+        GLES20.glUniform1f(u("uA"), alpha)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        GLES20.glDisableVertexAttribArray(aPos)
+        GLES20.glDisableVertexAttribArray(aUv)
     }
 
     /** Gives back a picture's memory. */
@@ -872,6 +904,33 @@ void main() {
     gl_Position = a > 0.004 ? vec4(p.x, -p.y, 0.0, 1.0) : vec4(2.0, 2.0, 0.0, 1.0);
     gl_PointSize = uSize;
     vC = vec4(aCol.rgb * a, a);
+}"""
+        // A finger in whole sand: each pixel is fetched from where its grain lay before it was pushed, and lit as it stands now
+        private const val PRESS_V = """
+attribute vec2 aPos;
+attribute vec2 aUv;
+uniform vec2 uRes;
+uniform vec2 uSpan;
+varying highp vec2 vUv;
+varying highp vec2 vAt;
+void main() {
+    vec2 p = aPos / uRes * 2.0 - 1.0;
+    gl_Position = vec4(p.x, -p.y, 0.0, 1.0);
+    vUv = aUv;
+    vAt = aPos / uSpan;
+}"""
+        private const val PRESS_F = """
+precision highp float;
+uniform sampler2D uSand;
+uniform sampler2D uPress;
+uniform vec2 uReach;
+uniform float uA;
+varying highp vec2 vUv;
+varying highp vec2 vAt;
+void main() {
+    vec4 m = texture2D(uPress, vAt);
+    vec2 went = (m.gb * 255.0 - 128.0) / 127.0 * uReach;
+    gl_FragColor = vec4(min(texture2D(uSand, vUv - went).rgb * m.r * 2.5, vec3(1.0)) * uA, uA);
 }"""
         private const val PTS_F = """
 precision mediump float;
