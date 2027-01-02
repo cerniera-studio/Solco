@@ -164,6 +164,8 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         spark = if (sparks.isNotEmpty()) SparkPainter.paint(finish) else null
         s.sea?.wake(Sea.LOOK)
         scene = s
+        // What is chosen here is painted for the whole screen too, so the wallpaper opens on it and never on bare ground
+        if (s.land != null) SolcoRenderer.warm(context, rotation)
         invalidate()
     }
 

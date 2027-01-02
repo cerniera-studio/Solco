@@ -130,6 +130,9 @@ class Scene(
      */
     var land: Land? = null
         private set
+    /** Where a finger has pressed that sand, until it fills again. */
+    var furrow: Furrow? = null
+        private set
     /** Which of the sand's tones each of those grains takes, read from the picture beneath it (see [Backdrop]). */
     var tone = ByteArray(0)
 
@@ -263,7 +266,7 @@ class Scene(
     private fun lie(): Land {
         val lat = Sky.place.lat.toFloat()
         val top = min(90f, 90f - abs(lat) + (if (skyAt?.day == false) 28.6f else 23.44f))
-        return Land(w, h, dp, style, cover, skyAt, weather, lat < 0f, top).also { land = it; tone = ByteArray(cap) }
+        return Land(w, h, dp, style, cover, skyAt, weather, lat < 0f, top).also { land = it; tone = ByteArray(cap); furrow = Furrow(it) }
     }
     /** As many grains as the moving sand needs: fine, and never the whole surface. */
     private val loose: Int get() = (cap * .5f).toInt()
@@ -762,8 +765,12 @@ class Scene(
             pressed = true; lastX = x; lastY = y
             return
         }
+        val fu = furrow
+        fu?.touch(x, y, down)
         if (!down) { pressed = false; return }
-        val rho = 64f * dp; val rho2 = rho * rho
+        // On whole sand the finger moves only the sand under it, and none of it leaves the ground
+        if (fu != null && !fu.sand(x, y, 0f)) { pressed = true; lastX = x; lastY = y; return }
+        val rho = if (fu != null) fu.reach(y) * 1.7f else 64f * dp; val push = if (fu != null) .42f else 1f; val rho2 = rho * rho
         val mvx = if (pressed) x - lastX else 0f
         val mvy = if (pressed) y - lastY else 0f
         for (i in 0 until n) {
@@ -772,8 +779,9 @@ class Scene(
             if (d2 > rho2) continue
             val d = sqrt(d2).coerceAtLeast(1f)
             val f = (1f - d / rho).let { it * it }
-            vx[i] += dx / d * f * 2.2f * dp + mvx * f * .18f
-            vy[i] += dy / d * f * 2.2f * dp + mvy * f * .18f
+            if (fu != null && !fu.sand(hx[i], hy[i], 14f * dp)) continue
+            vx[i] += (dx / d * f * 2.2f * dp + mvx * f * .18f) * push
+            vy[i] += (dy / d * f * 2.2f * dp + mvy * f * .18f) * push
         }
         pressed = true; lastX = x; lastY = y
     }
@@ -862,7 +870,8 @@ class Scene(
                 oy[i] = 2.6f * dp * f * sin(t * 1.1f + hx[i] / (w * .18f)) + oy[i] * .2f
             }
         }
-        val moving = energy > .01f * dp || pressed || empty > 0f || breathing
+        val filling = furrow?.step(dt * 16.67f) == true
+        val moving = energy > .01f * dp || pressed || empty > 0f || breathing || filling
         if (!moving) { last = 0L; if (land != null) { ox.fill(0f, 0, n); oy.fill(0f, 0, n) } }
         return moving
     }

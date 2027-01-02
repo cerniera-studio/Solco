@@ -42,7 +42,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
     private var progPts = 0
     private var progTex = 0
     private val vbo = IntArray(3)
-    private val tex = IntArray(6)
+    private val tex = IntArray(7)
     private var progGlaze = 0
     /** Scia's water, worked out grain by grain on the graphics chip (see [Sea]). */
     private var progSea = 0
@@ -85,7 +85,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         progSea = program(Sea.SEA_V, PTS_F)
         progSand = program(SAND_V, PTS_F)
         meltAt = 0L; pictured = false
-        GLES20.glGenTextures(6, tex, 0)
+        GLES20.glGenTextures(7, tex, 0); pressedAt = 0
         discOf = null
         glowLevel = -1
         dirtyBuild = true
@@ -262,13 +262,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
                 builtSteps = if (style == Style.ORMA) Steps.count(ctx) else -1
                 builtCopertina = Copertina.read(ctx)
                 val sky = if (style.smooth || style == Style.SCIA || style == Style.CRINALE) Sky.now(Prefs.notturno(ctx)) else null
-                fun lay(k: Int) = Scene(bw / k, bh / k, dp / k, style, level = lvl, charging = chg && !quiet, rotation = rotation,
-                    week = if (style == Style.CRINALE) Growth.week(ctx) else emptyArray(), weekNow = Ridges.now(),
-                    sky = sky,
-                    weather = wx,
-                    trail = if (style == Style.SENTIERO) Trail.points(ctx, FoldWatch.tall(bw, bh)) else FloatArray(0),
-                    walk = if (style == Style.ORMA) Steps.today(ctx) else FloatArray(0), walkNow = Steps.nowMinute(), walkDay = LocalDate.now().toEpochDay(),
-                    gusts = if (style == Style.ORMA) Gusts.today(ctx) else FloatArray(0))
+                fun lay(k: Int) = scene(ctx, bw, bh, k, style, lvl, chg && !quiet, rotation, sky, wx)
                 val sc = lay(1)
                 sc.land?.let { paintLand(sc, it, f, sky!!, t0) { lay(3) }; return@execute }
                 val back = Backdrop.paint(sc, f)
@@ -311,7 +305,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
     private fun paintLand(sc: Scene, ld: Land, f: Finish, sky: SkyState, t0: Long, small: () -> Scene) {
         val veil = Velatura.veil(ctx)
         val sleeve = builtCopertina
-        val marks = "${LocalDate.now()}|${if (sc.style == Style.SENTIERO) builtTrail else 0}|$builtSteps|$builtWx"
+        val marks = marks(sc.style, builtTrail, builtSteps, builtWx)
         val key = sc.w.toLong() shl 32 or sc.h.toLong()
         val kept = synchronized(album) { album[key] }?.takeIf { it.land.style == sc.style && it.finish == f && it.sleeve == sleeve }
         val fresh = kept != null && kept.marks == marks && !kept.land.stale(sky, veil, kept.veil)
@@ -561,6 +555,7 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         val pb = posBuf
         if (s.land != null) {
+            s.furrow?.let { if (it.live) drawFurrow(it, held) }
             // At rest the surface is whole and there is nothing to draw
             if (moving && pb != null && s.n > 0) { s.positions(posArr); pb.position(0); pb.put(posArr, 0, s.n * 2); pb.position(0); drawSand(s, pb) }
         } else if (s.n > 0 && pb != null) {
@@ -640,6 +635,23 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
         GLES20.glDrawArrays(GLES20.GL_POINTS, 0, s.n)
         for (a in intArrayOf(aHome, aPos, aCol)) GLES20.glDisableVertexAttribArray(a)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
+    }
+
+    /** A finger's furrow: its light and shade, handed over each frame it is there and laid over the sand. */
+    private var pressed: Bitmap? = null
+    private var relief = IntArray(0)
+    /** The size of the furrow's texture as last made, 0 before the first. */
+    private var pressedAt = 0
+    private fun drawFurrow(fu: Furrow, alpha: Float) {
+        val b = pressed?.takeIf { it.width == fu.cols && it.height == fu.rows } ?: run {
+            pressed?.recycle(); pressedAt = 0; relief = IntArray(fu.cols * fu.rows)
+            Bitmap.createBitmap(fu.cols, fu.rows, Bitmap.Config.ARGB_8888).also { pressed = it }
+        }
+        fu.shade(relief)
+        b.setPixels(relief, 0, fu.cols, 0, 0, fu.cols, fu.rows)
+        if (pressedAt != relief.size) { upload(tex[6], b); pressedAt = relief.size }
+        else { GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex[6]); GLUtils.texSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, b) }
+        drawQuad(tex[6], 0f, 0f, fu.spanX, fu.spanY, alpha)
     }
 
     /** Gives back a picture's memory. */
@@ -772,6 +784,53 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
     companion object {
         const val TAG = "Solco"
         private val album = HashMap<Long, Kept>()
+
+        private fun marks(style: Style, trail: Int, steps: Int, wx: Long) = "${LocalDate.now()}|${if (style == Style.SENTIERO) trail else 0}|$steps|$wx"
+
+        /** A style laid out for a screen [bw] by [bh], or for one [k] times smaller. */
+        private fun scene(ctx: Context, bw: Int, bh: Int, k: Int, style: Style, level: Float, charging: Boolean, rotation: Int, sky: SkyState?, wx: Wx?): Scene {
+            val dp = ctx.resources.displayMetrics.density
+            return Scene(bw / k, bh / k, dp / k, style, level = level, charging = charging, rotation = rotation,
+                week = if (style == Style.CRINALE) Growth.week(ctx) else emptyArray(), weekNow = Ridges.now(),
+                sky = sky,
+                weather = wx,
+                trail = if (style == Style.SENTIERO) Trail.points(ctx, FoldWatch.tall(bw, bh)) else FloatArray(0),
+                walk = if (style == Style.ORMA) Steps.today(ctx) else FloatArray(0), walkNow = Steps.nowMinute(), walkDay = LocalDate.now().toEpochDay(),
+                gusts = if (style == Style.ORMA) Gusts.today(ctx) else FloatArray(0))
+        }
+
+        private val warmer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "solco-warm").apply { priority = Thread.MIN_PRIORITY; isDaemon = true } }
+        @Volatile private var warming = 0
+
+        /**
+         * Smooth sand chosen in Settings is painted for the whole screen while it is being looked at, so that the
+         * system's preview, and the way home, open on the finished picture. Only the last choice made is painted.
+         */
+        fun warm(c: Context, rotation: Int) {
+            val ctx = c.applicationContext
+            val b = (c.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager).maximumWindowMetrics.bounds
+            val bw = b.width(); val bh = b.height(); val mine = ++warming
+            warmer.schedule({
+                runCatching {
+                    val style = Prefs.style(ctx)
+                    if (mine != warming || !style.smooth || bw <= 0 || bh <= 0) return@runCatching
+                    val t0 = SystemClock.elapsedRealtime()
+                    val f = Prefs.finish(ctx); val sleeve = Copertina.read(ctx); val veil = Velatura.veil(ctx)
+                    val wx = if (style.readsWeather) Weather.now(ctx) else null
+                    val sky = Sky.now(Prefs.notturno(ctx))
+                    val marks = marks(style, Trail.version, if (style == Style.ORMA) Steps.count(ctx) else -1, wx?.at ?: 0L)
+                    val key = bw.toLong() shl 32 or bh.toLong()
+                    val kept = synchronized(album) { album[key] }
+                    if (kept != null && kept.land.style == style && kept.finish == f && kept.sleeve == sleeve && kept.marks == marks && !kept.land.stale(sky, veil, kept.veil)) return@runCatching
+                    val (lvl, _) = Power.read(ctx)
+                    val ld = scene(ctx, bw, bh, 1, style, lvl, false, rotation, sky, wx).land ?: return@runCatching
+                    val back = Backdrop.land(ld, f, veil, true) { mine != warming }
+                    if (mine != warming) return@runCatching
+                    synchronized(album) { album[key] = Kept(back, ld, f, sleeve, veil, marks) }
+                    Log.d(TAG, "ready for the whole screen: ${style.name} ${f.name} ${bw}x$bh in ${SystemClock.elapsedRealtime() - t0} ms")
+                }.onFailure { Log.w(TAG, "warm", it) }
+            }, 350, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
 
         // Pixels in, y down. A grain whose hash falls below uEmpty drops to a quarter (Concentrato).
         private const val PTS_V = """

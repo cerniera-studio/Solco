@@ -113,4 +113,46 @@ class LandTest {
             assertTrue(ld.stale(Sky.now(true, t), .9f, .3f))
         }
     }
+
+    /** Mechack, 2 Jan 2027: "There is still a grain and a noticeable texture." Measured on the night that showed it missing: no sun, no moon. */
+    @Test fun sandHasGrainOnAMoonlessNight() {
+        val sky = Sky.now(true, java.time.Instant.parse("2027-01-02T02:24:00Z"))
+        for (st in listOf(Style.DESERTO, Style.ORMA, Style.SENTIERO)) {
+            val s = scene(st, 1080, 1200, sky); val ld = s.land!!
+            val px = ld.paint(Land.tones(Finish.TABACCO), .2f)
+            fun lum(x: Int, y: Int): Float { val c = px[y * 1080 + x]; return (((c shr 16) and 255) * 3 + ((c shr 8) and 255) * 6 + (c and 255)) / 10f }
+            // Everywhere on the ground, grain against grain within a few pixels
+            for (gy in 0 until 5) for (gx in 0 until 6) {
+                val x0 = 60 + gx * 160; val y0 = (ld.horizon + 50 + (1200 - ld.horizon - 120) * gy / 4f).toInt()
+                var m = 0f; var v = 0f
+                for (y in y0 until y0 + 12) for (x in x0 until x0 + 12) m += lum(x, y)
+                m /= 144f
+                for (y in y0 until y0 + 12) for (x in x0 until x0 + 12) { val d = lum(x, y) - m; v += d * d }
+                val rough = kotlin.math.sqrt(v / 144f) / m
+                assertTrue("$st is flat at $x0, $y0: $rough", rough > .12f)
+            }
+        }
+    }
+
+    /** A finger's furrow: pressed, never above the skyline, and gone once the sand has run back. */
+    @Test fun aFurrowFillsAndNeverReachesTheSky() {
+        val sky = Sky.now(true, java.time.Instant.parse("2027-01-02T02:24:00Z"))
+        val s = scene(Style.DESERTO, 1080, 1200, sky); val fu = s.furrow!!; val ld = s.land!!
+        ld.dress(Land.tones(Finish.TABACCO))
+        fu.touch(500f, 100f, true)
+        assertTrue("the sky takes no mark", !fu.live)
+        fu.touch(0f, 0f, false)
+        fu.touch(300f, 1100f, true); fu.touch(700f, 200f, true)
+        assertTrue("the sand does", fu.live)
+        val o = IntArray(fu.cols * fu.rows); fu.shade(o)
+        var marks = 0; val cell = fu.spanX / fu.cols
+        for (j in 0 until fu.rows) for (i in 0 until fu.cols) if (o[j * fu.cols + i] != 0) {
+            marks++
+            assertTrue("a mark above the sand", (j + 2) * cell >= ld.skyline[(i * cell).toInt().coerceIn(0, 1079)])
+        }
+        assertTrue("seen", marks > 200)
+        fu.touch(0f, 0f, false)
+        var t = 0; while (fu.step(16f) && t < 400) t++
+        assertTrue("filled again in ${t * 16} ms", t in 60..350)
+    }
 }

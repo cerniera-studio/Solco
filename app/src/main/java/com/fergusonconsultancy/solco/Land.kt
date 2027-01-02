@@ -15,7 +15,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * One sky over smooth sand (1 Jan 2027, Jobs 46 to 48): Deserto, Orma and Sentiero.
+ * One sky over real sand (1 and 2 Jan 2027, Jobs 46 to 48, then the second round): Deserto, Orma and Sentiero.
  *
  * Mechack: "there's too much grain, at times the planets appear to be part of the grain, when in reality,
  * they should have a closer relationship to the Sun and moon in the sky". So the sand of these three is a
@@ -23,8 +23,13 @@ import kotlin.math.sqrt
  * west on the right, each body in its true direction and as high as it really stands, measured up from the
  * skyline so that nothing ever hides in the sand. The sun, the moon and the planets share that one map.
  *
- * Sand at rest is smooth. Only sand that moves (a fold, a finger, the dawn) shows its grains, and they
- * vanish into the surface as they land: see [Scene.land].
+ * The first round painted that surface smooth, and he would not have it: "Although 'smooth', sand is still sand.
+ * There is still a grain and a noticeable texture." So every grain is drawn and lit on its own ([Grit]), over
+ * ripples, flutes, prints and furrows with real relief, and it is judged at the phone's own pixels and on a
+ * moonless night, not only under a flattering sun.
+ *
+ * The loose grains of [Scene] show only while they are off their places (a fold, a finger, the dawn), and
+ * vanish into the surface as they land: see [Scene.land]. A finger's own mark is a [Furrow].
  *
  * Free of Android, so it is drawn and timed off the phone. Everything here is arithmetic on one picture.
  */
@@ -45,10 +50,12 @@ class Land(
     val f: Float = if (style == Style.DESERTO) (if (cover && !wide) h else w) * .9f else .6f * h
     val eye: Float = if (style == Style.DESERTO) 1.6f else {
         // A footprint at the foot of the glass is about as long as a thumb is wide, whatever the screen
-        val print = min(52f * dp, .085f * h)
+        val print = if (max(w, h) < 420f * dp) .19f * h else min(60f * dp, .098f * h)
         FOOT * (h - horizon) / print
     }
     val cx = w * .5f
+    /** A tile in Settings: too small to hold the whole view, so it stands closer, and its grain and marks are drawn larger. */
+    private val tile = max(w, h) < 420f * dp
     private val dune: GreatDune? = if (style == Style.DESERTO) GreatDune() else null
 
     /** The sky's map. 0 due south (north, south of the equator), -1 due east, 1 due west, on round to the back. */
@@ -81,7 +88,7 @@ class Land(
     val lightX: Float
     private val lightY: Float
     /** Which side the light falls from: -1 the left, 1 the right, never straight down the middle. */
-    private val side: Float
+    val side: Float
     /** The light's height in degrees, held where sand still shows its shape. */
     private val elev: Float
 
@@ -106,7 +113,7 @@ class Land(
         // With no light up, the glow of the sky falls from where the sun last was
         val from = if (up) b[0] else across(sky?.sunAz ?: 250f)
         side = if (from < cx) -1f else 1f
-        elev = if (up) ((sky?.alt ?: .2f) * topDeg).coerceIn(7f, 30f) else 14f
+        elev = if (up) ((sky?.alt ?: .2f) * topDeg).coerceIn(7f, 30f) else 9f
     }
 
     // ---- The ground ----
@@ -116,11 +123,25 @@ class Land(
 
     private fun rise(x: Float, z: Float): Float = dune?.height(x, z) ?: far(x, z)
 
-    /** Orma and Sentiero: low dunes along the horizon, so the ground ends as ground does. */
+    /** Orma and Sentiero: three ranks of dunes standing back to the horizon, each with a long face to the wind and a steep one in its lee. */
     private fun far(x: Float, z: Float): Float {
-        if (z < 70f) return 0f
-        val d = (z - 150f) / 50f
-        return max(0f, 1.5f * s(x / 38f + .6f) + 1.1f * s(x / 17f + 2f)) * min(1f, (z - 70f) / 70f) * e(-d * d) * 1.5f
+        if (z < 72f) return 0f
+        var top = 0f
+        for (i in 0..2) {
+            val at = RANK[i]; val l = at * .30f
+            val u = x / l + RANK[i + 3]
+            // The crest line swings near and far, and rises to summits that are sharp on one side
+            val a = .5f + .5f * s(u); val b = .5f + .5f * s(u * 2.3f + 1.7f)
+            val hc = RANK[i + 6] * (.22f + .78f * a * sqrt(a)) * (.72f + .28f * b)
+            val dz = z - (at + at * .16f * s(u * .9f + 2f) + .10f * x)
+            val q = if (dz < 0f) 1f + dz / (hc * 3.0f + at * .20f) else 1f - dz / (hc * 1.6f)
+            if (q > 0f) {
+                // Where one rank runs up against the next, sand has filled the join
+                val a1 = hc * (if (dz < 0f) p135(min(1f, q)) else q); val fill = max(0f, 1f - abs(top - a1) / 4f)
+                top = max(top, a1) + fill * fill * min(1f, min(top, a1) * .5f)
+            }
+        }
+        return top * ease(min(1f, (z - 72f) / 46f))
     }
 
     /** The highest point of the sand in a column, to a fraction of a pixel. */
@@ -129,7 +150,7 @@ class Land(
         fun yAt(z: Float) = horizon + (eye - rise(k * z, z)) * f / z
         var z = if (dune != null) 12f else 70f
         var best = horizon; var at = 0f
-        while (z < 700f) { val y = yAt(z); if (y < best) { best = y; at = z }; z *= 1.03f }
+        while (z < 700f) { val y = yAt(z); if (y < best) { best = y; at = z }; z *= if (dune != null) 1.03f else 1.01f }
         if (at == 0f) return horizon
         var a = at / 1.035f; var b = at * 1.035f
         repeat(19) { val p = a + (b - a) * .382f; val q = a + (b - a) * .618f; if (yAt(p) < yAt(q)) b = q else a = p }
@@ -149,31 +170,36 @@ class Land(
         private val slope = min(tall * 2f, z0 * .7f)
 
         fun height(x: Float, z: Float): Float {
-            val u = x / lx
-            val hc = tall * e(-(sqrt(u * u + .0012f) - .0346f) * 1.35f) * (1f + .10f * s(u * 3.1f) * min(1f, abs(u)))
+            // The spine comes down the face in a slow S, as a crest does where two winds have shaped it
+            val u = (x + 2.4f * s((z0 - z) * .125f) * ((z0 - z) / 22f).coerceIn(0f, 1f)) / lx
+            val hc = tall * e(-(sqrt(u * u + .00022f) - .0148f) * 1.35f) * (1f + .10f * s(u * 3.1f) * min(1f, abs(u)))
             val dz = z - (z0 + .85f * x * lean + 6f * u * u + 1.5f * s(u * 2.7f))
             val ff = if (dz < 0f) { val q = 1f + dz / slope; if (q <= 0f) 0f else p135(min(1f, q)) } else max(0f, 1f - dz / (tall * 1.48f))
             val lie = max(0f, .9f * s(x / 23f + z / 41f) + .6f * s(x / 9.7f - z / 17f) + .4f * s(z / 7.3f + x / 31f)) * min(1f, z / 120f)
             val a = hc * ff
             val d = max(0f, .5f - abs(a - lie)) * 2f
-            return max(a, lie) + d * d * .125f
+            val near = max(a, lie) + d * d * .125f
+            // Beyond it the sand sea goes on, rank behind rank
+            return if (z > 110f) max(near, far(x + 60f, z) * .62f) else near
         }
     }
     /** Which way the crest leans: with the light behind its far side, so its near faces always part into light and shade. */
     private val lean: Float get() = LEAN
 
-    /** Wind ripples, [lam] metres apart, fading before they grow too fine to draw. */
-    private fun ripple(x: Float, z: Float, fine: Float): Float {
-        val lam = if (dune != null) .34f else .17f
-        val keep = (1.15f - fine / lam * 3f).coerceIn(0f, 1f)
+    /**
+     * Wind ripples, [lam] metres apart, where a pixel covers [fine] metres of them: a long slope to the wind and a
+     * short lee, their crests wandering, forking and dying out as real ones do, and stronger in some places than others.
+     */
+    private fun ripple(x: Float, z: Float, lam: Float, steep: Float, fine: Float, slant: Float = .40f): Float {
+        val keep = (1.2f - fine / lam * 2.6f).coerceIn(0f, 1f)
         if (keep <= 0f) return 0f
-        val p = (z - x * (if (dune != null) .30f else .16f) + .30f * s(x / 2.3f + z / 5f) + .07f * s(x / .7f + z * 1.3f) + .03f * s(x / .23f - z * 2f)) / lam
+        val u = x / lam; val v = z / lam
+        val warp = 1.5f * noise(u * .13f + 3f, v * .21f) + .62f * noise(u * .41f, v * .55f + 9f) + .20f * noise(u * 1.3f + 5f, v * 1.1f)
+        val p = v - u * slant + warp
         val q = p - floor(p)
-        val am = .62f + .38f * s(x / 1.3f + z / .9f) * s(z / 1.7f - x / 3.1f)
-        val soft = .5f - .5f * s(q * TAU + QUARTER)
-        // A long windward slope and a short lee, as wind leaves sand; softer on the great plain
-        val r = if (q < .68f) p135(q / .68f) else p135(1f - (q - .68f) / .32f)
-        return am * keep * lam * (if (dune != null) .05f * (.45f * r + .55f * soft) else .060f * r)
+        val am = (.30f + 1.15f * noise(u * .09f + 7f, v * .13f + 2f)) * (.80f + .40f * noise(u * .7f, v * .5f + 31f))
+        val r = if (q < LEE) p135(q / LEE) else { val b = 1f - (q - LEE) / (1f - LEE); b * b * (3f - 2f * b) }
+        return am * keep * lam * steep * r
     }
 
     // ---- Sentiero: the wear of the day's touches, as a distance from the nearest hollow ----
@@ -235,17 +261,22 @@ class Land(
 
     /** What the painter needs to know of a spot on the raked ground: its height, how deep in a furrow it lies, and how deep in a hollow. */
     private fun gravel(x: Float, y: Float, z: Float, fine: Float, out: FloatArray) {
-        val d = worn(x, y)
         val gx = (x - cx) * z / f
+        // No hand rakes a perfect line: the tines wander a little and the crowns crumble
+        val stray = (noise(gx * 2.1f + 40f, z * .9f) - .5f) * .030f + (noise(gx * 9f, z * 7f + 3f) - .5f) * .016f
+        val crumble = .66f + .62f * noise(gx * 13f + 11f, z * 9f)
+        val d = worn(x, y) + stray
         val wideNow = z / f
         // Lines too fine to draw settle into the tone they have together, so the rake never stops at an edge
-        val fade = ease((1.25f - wideNow * 4.8f / TINE).coerceIn(0f, 1f))
+        val off = gx - (lightX - cx) / f * z
+        val fade = ease((1.25f - max(wideNow * 4.8f, abs(off) / z * fine * 3.2f) / TINE).coerceIn(0f, 1f))
         fun crown(ph: Float): Float { val c = .5f + .5f * s(ph * TAU + QUARTER); return c * sqrt(sqrt(c)) }
         // Rings round a hollow, lines beyond, one raked into the other over a hand's breadth
         val o = ((d - RINGS) / .05f + 1f).coerceIn(0f, 1f)
         var line = 0f
         if (o < 1f) line += crown(d / TINE) * (1f - o)
-        if (o > 0f) line += crown((gx - (lightX - cx) / f * z) / TINE + .5f) * o
+        if (o > 0f) line += crown((gx + stray - (lightX - cx) / f * z) / TINE + .5f) * o
+        line = (line * crumble).coerceIn(0f, 1.1f)
         val amp = fade * (if (o < 1f) (1.2f - fine * 2.4f / TINE).coerceIn(o, 1f) else 1f)
         if (d < 0f) {
             val q = ease(min(1f, -d / .12f))
@@ -264,7 +295,7 @@ class Land(
         val rim = max(0f, foot(u, v, p.foot, 1.15f) - hollow)
         // A run lands on the forefoot: the heel barely down
         if (p.run) hollow *= ((u + 6f) / 5f).coerceIn(.25f, 1f)
-        out[0] = (-.026f * hollow + .010f * rim) * p.depth; out[1] = rim * p.depth; out[2] = hollow * p.depth
+        out[0] = (-.036f * hollow + .015f * rim) * p.depth; out[1] = rim * p.depth; out[2] = hollow * p.depth
     }
 
     /** A bare foot in its own frame, [u] forward and [v] to the right, in units of a toe's breadth: heel, ball, outer edge, five toes. */
@@ -345,6 +376,7 @@ class Land(
                 for (y in first until h) {
                     val z = z1[y]
                     val step = z / f
+                    val xw = (x + .5f - cx) * step
                     // The lie of the small relief, from the pixel beside and the pixel above
                     var gx = if (x > a || a > 0) (h1[y] - h0[y]) / step else 0f
                     if (abs(z1[y] - z0[y]) > z * .03f) gx = 0f
@@ -368,12 +400,28 @@ class Land(
                     var k = (max(0f, (-gx * lx + se - gz * lz) * n) / top).coerceIn(0f, 1f)
                     if (style == Style.SENTIERO) k = (k * (1f - .75f * aux1[y]) + .10f * (1f - aux1[y])).coerceIn(0f, 1f)
                     // With the light gone or behind cloud, the open sky lights the sand alone and its faces draw together
-                    val direct = if (up || day) 1f - .55f * v else .5f
-                    k = k * direct + (1f - direct) * .62f * n
+                    val direct = if (up || day) 1f - .45f * v else .80f
+                    k = k * direct + (1f - direct) * .50f * n
+                    // The grain itself: each one catches the light its own way, and stands out of the dark between
+                    val g = grit.at(x, y, size(z, y), noise(x / (9f * dp) + 60f, y / (7f * dp)))
+                    val lean = (g and 0xFF) / 127.5f - 1f; val tip = ((g shr 8) and 0xFF) / 127.5f - 1f
+                    val kind = (g shr 16) and 0xFF; val proud = (g ushr 24) / 255f
+                    val facet = (lean * side * .62f - tip * .48f)
+                    k = (k + facet * (.13f + .30f * k)).coerceIn(0f, 1.15f)
                     ramp(k, cSh, cMid, cLit, c)
-                    var lum = .55f + .45f * power
+                    var lum = (.55f + .45f * power) * (.50f + .66f * proud)
+                    // Sand is never one colour: mostly its own, a few dark heavy grains, a few clear ones
+                    lum *= .80f + .44f * ((kind * 37) and 0xFF) / 255f
+                    if (kind < 14) lum *= .42f
+                    else if (kind > 244) for (i in 0..2) c[i] += (cLit[i] * 1.05f + .06f - c[i]) * (.18f + .34f * k)
+                    // and here and there one turns a face straight to the light
+                    if (kind in 120..123 && facet > .10f) { val q = (if (up || day) 1f - .8f * v else .30f) * (.25f + .75f * k) * .9f; for (i in 0..2) c[i] += cBody[i] * q }
+                    // The hollow of a ripple keeps the dark, whatever the light; its crest is swept clean
+                    if (style != Style.SENTIERO) lum *= .78f + .42f * aux1[y]
+                    // Wind sorts it: darker, finer sand lies in drifts and streaks along the ground
+                    lum *= .80f + .40f * (.65f * noise(xw * DRIFT + 17f, z * DRIFT * .62f) + .35f * noise(xw * DRIFT * 4.3f, z * DRIFT * 3.1f + 5f))
                     if (dune != null) {
-                        lum *= 1f - .38f * ((y - horizon + .01f * h) / (.07f * h)).coerceIn(0f, 1f)
+                        lum *= 1f - .22f * ease(((y - horizon) / (.34f * h)).coerceIn(0f, 1f))
                         // The crest against the light: one fine bright edge where the far face catches it
                         val edge = y - line
                         if (k < .3f && edge < 1.5f * dp && horizon - line > .03f * h && up) { val q = (1f - edge / (1.5f * dp)).coerceIn(0f, 1f) * .75f * (1f - v); for (i in 0..2) c[i] += (cLit[i] - c[i]) * q }
@@ -385,13 +433,12 @@ class Land(
                         val q = aux2[y] * (if (style == Style.ORMA) .55f else .42f)
                         if (q > 0f) for (i in 0..2) c[i] += (cAcc[i] * (.5f + .7f * k) - c[i]) * q
                     }
-                    lum *= 1f + .11f * (hash(x, y) - .5f)
+                    lum *= 1f + .10f * (hash(x, y) - .5f)
                     for (i in 0..2) c[i] *= lum
-                    if (dune == null) {
-                        // The far ground thins into the air above it
-                        val q = e(-(y - horizon).coerceAtLeast(0f) / (h * .02f)) * .35f
-                        val air = cl[0] * 0f + q
-                        for (i in 0..2) c[i] += (cl[i] * dayGlow - c[i]) * air
+                    if (dune == null || z > 100f) {
+                        // Each rank of dunes stands further into the air than the one before it
+                        val air = (1f - e(-max(0f, z - (if (dune == null) 30f else 90f)) / 420f)) * .80f
+                        for (i in 0..2) c[i] += ((cg[i] * .25f + cl[i] * .75f) * dayGlow - c[i]) * air
                     }
                     val p = pack(c, x, y, .003f)
                     val cov = (y + 1 - line).coerceIn(0f, 1f)
@@ -403,6 +450,13 @@ class Land(
         if (!day || (sky?.sunAlt ?: 0f) < -4f) stars(out, (1f - .95f * v) * (1f - dusk * .8f))
         return out
     }
+
+    /** How large the grain is to the eye there, 0 the largest to 2 the finest: coarse at your feet, fine far off. */
+    private fun size(z: Float, y: Int): Float {
+        val low = ((y - horizon) / (h - horizon)).coerceIn(0f, 1f)
+        return 2f * (1f - low).let { it * sqrt(it) }
+    }
+    private val grit = Grit.of(dp * (if (style == Style.SENTIERO) 1.25f else 1f) * (if (tile) 1.5f else 1f))
 
     /** One column of ground from the skyline to the foot of the glass: how far off each pixel lies, its small relief, and the style's own marks. */
     private fun column(x: Int, z: FloatArray, rel: FloatArray, a1: FloatArray, a2: FloatArray, a3: FloatArray, t: FloatArray) {
@@ -426,11 +480,29 @@ class Land(
             }
             // The last sliver, where the skyline falls between two steps
             while (y >= first) { z[y] = if (y < h - 1) z[y + 1] else zp; y-- }
+            // A sliver of a dune far behind, a pixel or two of it over a near crest, would only glitter: the near one takes it
+            val under = min(h - 1, first + 3)
+            if (z[first] > z[under] * 1.25f) for (j in first until under) if (z[j] > z[under] * 1.25f) z[j] = z[under]
         }
         when (style) {
-            Style.DESERTO -> for (j in first until h) { val zz = z[j]; rel[j] = ripple(k * zz, zz, zz * zz / (f * eye)) }
+            Style.DESERTO -> for (j in first until h) {
+                // How much ground this pixel covers, as the slope really lies: a face turned to the eye shows its ripples far off
+                val zz = z[j]; val q = if (j > first) z[j - 1] - zz else z[min(h - 1, j + 1)] - zz
+                val fine = abs(q).coerceAtLeast(zz / f)
+                // Underfoot the ripples stand taller, and lie across the light
+                val by = ((30f - zz) / 16f).coerceIn(0f, 1f)
+                val small = ripple(k * zz, zz, .34f, .088f + .020f * by, fine, SLANT) + (if (by > 0f) ripple(k * zz + 9f, zz, 1.15f, .052f * by, fine, SLANT) else 0f)
+                val large = if (zz > 22f) ripple(k * zz + 50f, zz, .95f, .034f, fine, SLANT) * min(1f, (zz - 22f) / 14f) else 0f
+                // Where the face stands steep, loose sand has run down it and left flutes
+                val flute = if (zz > 34f) (noise(k * zz * .9f + 20f + 1.2f * noise(k * zz * .4f, zz * .35f), zz * .16f) + .6f * noise(k * zz * 2.6f + .8f * noise(k * zz, zz * .9f), zz * .4f) + .4f * noise(k * zz * 6f, zz * 1.1f) - 1f) * .085f * min(1f, (zz - 34f) / 8f) else 0f
+                rel[j] = small + large + flute
+                a1[j] = ((small / (.34f * .088f) + large / (.95f * .034f)) * .9f).coerceIn(0f, 1f)
+            }
             Style.ORMA -> {
-                for (j in first until h) { val zz = z[j]; rel[j] = ripple(k * zz, zz, zz * zz / (f * eye)); a2[j] = 0f; a3[j] = 0f }
+                for (j in first until h) { val zz = z[j]; val fine = if (zz < 69f) zz * zz / (f * eye) else max(zz / f, abs((if (j > first) z[j - 1] else zz) - zz))
+                    val small = ripple(k * zz, zz, .17f, .080f, fine)
+                    a1[j] = (small / (.17f * .080f)).coerceIn(0f, 1f)
+                    rel[j] = small + (if (zz < 69f) ripple(k * zz + 31f, zz, .62f, .030f, fine) else ripple(k * zz + 31f, zz, 1.7f, .030f, fine)); a2[j] = 0f; a3[j] = 0f }
                 for (p in prints) {
                     val reach = UNIT * 11f
                     val zn = max(.3f, p.z - reach); val near = f / zn
@@ -588,6 +660,14 @@ class Land(
     }
 
     companion object {
+        /** The dunes behind Orma and Sentiero: how far off, where along, and how high, in metres. */
+        private val RANK = floatArrayOf(112f, 205f, 360f, .6f, 2.9f, 4.4f, 11f, 23f, 42f)
+        /** How closely the sorted streaks lie, to a metre. */
+        private const val DRIFT = .55f
+        /** How far Deserto's ripples turn from level, towards the light. */
+        private const val SLANT = .62f
+        /** Where a ripple's crest stands between one hollow and the next. */
+        private const val LEE = .62f
         const val FOOT = .40f
         /** A toe's breadth, the footprint's unit, in metres. */
         const val UNIT = .031f
@@ -657,5 +737,50 @@ class Land(
             }
             return Tones(f.ground, tint(low, 1), tint(lit, 0), tint(mid, 0), tint(shade, 1), sun, moon, tint(f.grain[1], 1))
         }
+    }
+}
+
+/**
+ * Sand, grain by grain: packed grains of every shape, each with the way it leans, what it is made of, and how proud
+ * it stands of its neighbours. Three sizes, drawn once and laid without a seam, so a picture costs no more for them.
+ */
+class Grit private constructor(dp: Float) {
+    private val tiles = Array(3) { lay(dp * floatArrayOf(1.36f, 1.02f, .74f)[it], 31 + it) }
+
+    /** The grain under a pixel: lean and tip (the way it faces, 0 to 255 about 128), kind, and how proud it stands. */
+    fun at(x: Int, y: Int, size: Float, mix: Float): Int = tiles[min(2, (size + mix).toInt())][(y and (N - 1)) * N + (x and (N - 1))]
+
+    private fun lay(across: Float, seed: Int): IntArray {
+        val cells = (N / max(1.25f, across)).toInt(); val c = N / cells.toFloat()
+        val rng = Rng(seed); val n = cells * cells
+        val px = FloatArray(n) { rng.next() }; val py = FloatArray(n) { rng.next() }
+        val kind = IntArray(n) { (rng.next() * 256f).toInt().coerceAtMost(255) }
+        val fx = FloatArray(n) { rng.next() * 2f - 1f }; val fy = FloatArray(n) { rng.next() * 2f - 1f }
+        // No two grains are of a size: the larger ones crowd out the small
+        val big = FloatArray(n) { val q = rng.next(); .78f + .5f * q * q }
+        val out = IntArray(N * N)
+        IntStream.range(0, N).parallel().forEach { y ->
+            for (x in 0 until N) {
+                val u = (x + .5f) / c; val v = (y + .5f) / c; val i0 = u.toInt(); val j0 = v.toInt()
+                var a = 9f; var b = 9f; var at = 0; var ax = 0f; var ay = 0f
+                for (j in j0 - 1..j0 + 1) for (i in i0 - 1..i0 + 1) {
+                    val q = (j + cells) % cells * cells + (i + cells) % cells
+                    val dx = u - i - px[q]; val dy = v - j - py[q]
+                    val d = sqrt(dx * dx + dy * dy) / big[q]
+                    if (d < a) { b = a; a = d; at = q; ax = dx; ay = dy } else if (d < b) b = d
+                }
+                // Rounded towards its rim, over a face of its own
+                val lean = (ax * 1.1f + fx[at] * .62f).coerceIn(-1f, 1f); val tip = (ay * 1.1f + fy[at] * .62f).coerceIn(-1f, 1f)
+                val gap = ((b - a) / .42f).coerceIn(0f, 1f); val proud = gap * (2f - gap)
+                out[y * N + x] = ((proud * 255f).toInt() shl 24) or (kind[at] shl 16) or (((tip + 1f) * 127.5f).toInt() shl 8) or ((lean + 1f) * 127.5f).toInt()
+            }
+        }
+        return out
+    }
+
+    companion object {
+        private const val N = 512
+        private val made = HashMap<Int, Grit>()
+        fun of(dp: Float): Grit = synchronized(made) { made.getOrPut((dp * 20f).toInt()) { if (made.size > 5) made.clear(); Grit(dp) } }
     }
 }

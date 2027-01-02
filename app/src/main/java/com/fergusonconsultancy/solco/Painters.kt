@@ -296,6 +296,13 @@ class ScenePainter {
             if (held < 1f) { cv.drawColor(f.ground or 0xFF000000.toInt()); landPaint.alpha = (held * 255).toInt() } else landPaint.alpha = 255
             if (wasBack != null && k < 1f) { cv.drawBitmap(wasBack, 0f, 0f, null); landPaint.alpha = (k * 255).toInt() }
             cv.drawBitmap(back, 0f, 0f, landPaint)
+            s.furrow?.let { fu ->
+                if (!fu.live) return@let
+                val b = pressed?.takeIf { it.width == fu.cols && it.height == fu.rows } ?: Bitmap.createBitmap(fu.cols, fu.rows, Bitmap.Config.ARGB_8888).also { pressed = it; relief = IntArray(fu.cols * fu.rows) }
+                fu.shade(relief)
+                b.setPixels(relief, 0, fu.cols, 0, 0, fu.cols, fu.rows)
+                cv.drawBitmap(b, null, RectF(0f, 0f, fu.spanX, fu.spanY), pressPaint)
+            }
             loose(cv, s, dot)
         } else cv.drawBitmap(back, 0f, 0f, veil)
         if (buf[0].size < s.n * 2) buf = Array(6) { FloatArray(s.n * 2) }
@@ -332,6 +339,10 @@ class ScenePainter {
     }
 
     private val landPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    /** A finger's furrow, as light and shade over the sand. */
+    private var pressed: Bitmap? = null
+    private var relief = IntArray(0)
+    private val pressPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private var flown = Array(0) { FloatArray(0) }
     private val fn = IntArray(24)
 
