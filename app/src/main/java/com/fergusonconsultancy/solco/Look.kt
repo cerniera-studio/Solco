@@ -44,19 +44,22 @@ enum class Style(val title: String, val note: String) {
     // and Deserto's lock-screen clock with them; the Solco style became Orbita. Pioggia was retired on 3 Dec
     // and Delta on 5 Dec, leaving seven styles for the seven finishes. On 25 Dec Crinale took Tronco's place and Scia Stagione's.
     CRINALE("Crinale", "The last seven days as seven ridges, one behind another. Across each runs its day, midnight to midnight, and it rises in the hours you had the phone unfolded. Today's stands nearest, its crest in the accent, and grows as the day goes. The real sun or moon lights them from its own side. Folding raises the week out of the ground, one day after another."),
-    DESERTO("Deserto", "One dune, lit by the real sun or moon from the side it is on. Low light leaves most of the dune in shade; high light catches the whole face. When the wind outside is strong enough to lift sand, it blows off the crest the way the wind is going. Stars come out at night. Folding shakes a slip of sand off the crest by the summit, and it runs down the face."),
+    DESERTO("Deserto", "One smooth dune under the real sky. The sun, moon and planets share it as they really stand, east on the left and west on the right, and the light falls from the side they are on. When the wind outside is strong enough to lift sand, it smokes off the crest the way the wind is going. Folding shakes a slip of sand off the crest, and it runs down the face."),
     MAREA("Marea", "The grain fills to your battery's level, foam at the surface and sediment at the floor. On charge the surface breathes; otherwise it is still."),
     ORBITA("Orbita", "Rings centred on the hinge. Folding stirs the grain along the swing; a fast fold leaves the bands emptier. Hold a finger on the glass and the nearby rings bow towards it, then flow back when you let go."),
-    ORMA("Orma", "Today's steps, pressed into the sand as a trail of footprints from the bottom of the glass. Brisk walking lengthens the stride, a run digs in the toes, and where you stood still the feet rest side by side. The prints soften as much as today's real wind has blown over them; the last hour's wear the accent. At midnight the sand is smooth again. Folding replays the day's walk, each print pressed again in the order it was made."),
+    ORMA("Orma", "Today's steps, walking away across smooth sand towards the horizon, under the real sun, moon and planets. Brisk walking lengthens the stride, a run digs in the toes, and where you stood still the feet rest side by side. The prints soften as much as today's real wind has blown over them; the last hour's wear the accent. At midnight the sand is smooth again. Folding replays the day's walk, each print pressed again in the order it was made."),
     SCIA("Scia", "The real sun or moon over open water, and the wake of light it lays towards you. Every glint is a wave that has tilted just enough to mirror the light, so a still night draws the wake narrow and a real wind breaks it wide; cloud dims it. The water flows while you're looking, then slows to stillness; on charge it never stops. Folding parts a swell from the hinge, and a finger sends out rings."),
-    SENTIERO("Sentiero", "Raked gravel worn by your hand: each touch on the home screen today presses a hollow, each swipe drags a path, and the last hour's banks wear the accent. At midnight it is raked again. Folding passes the rake: the gravel is combed onto its lines and eases back, round your paths. Kept on the phone.");
+    SENTIERO("Sentiero", "Raked gravel running to the horizon, its lines meeting beneath the real sun or moon, with the planets where they really stand. Each touch on the home screen today presses a hollow with rings raked round it, each swipe drags a path, and the last hour's rims wear the accent; a touch in the sky leaves no mark. At midnight it is raked again. Folding passes the rake round your paths. Kept on the phone.");
 
 
     /**
      * Styles whose grain runs right under the sun and moon. There a blurred disc read as a medical scan (Mechack,
-     * 24 Dec 2026), so under cloud theirs is made of grain. In Orbita, Deserto, Crinale and Scia the disc hangs in open sky and keeps its glow.
+     * 24 Dec 2026), so under cloud theirs is made of grain. Only Marea now: everywhere else the disc hangs in open sky and keeps its glow.
      */
-    val sandDisc: Boolean get() = this == MAREA || this == ORMA || this == SENTIERO
+    val sandDisc: Boolean get() = this == MAREA
+
+    /** Smooth sand under one sky (1 Jan 2027, see [Land]): the ground and the sky are painted, and only moving sand shows its grain. */
+    val smooth: Boolean get() = this == DESERTO || this == ORMA || this == SENTIERO
 
     /** Styles that read the weather outside: the wind for Scia's water, Deserto's plume and Orma's prints. */
     val readsWeather: Boolean get() = this == DESERTO || this == ORMA || this == SCIA

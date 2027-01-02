@@ -22,7 +22,7 @@ import kotlin.math.sqrt
  * Both screens, both ways round (12 Nov 2026). Orbita answers to the hinge, which
  * stays where it is on the glass when the phone turns, so they are laid out the right way up for
  * the glass and then turned with it: on the cover held sideways, the hinge runs along the bottom
- * (or the top). Marea, Scia, Crinale and Deserto answer to gravity, so water and ground always lie at the foot of the view.
+ * (or the top). Every other style answers to gravity, so water and ground always lie at the foot of the view.
  */
 class Scene(
     val w: Int,
@@ -35,7 +35,7 @@ class Scene(
     var charging: Boolean = false,
     /** The display's rotation (Surface.ROTATION_*), to tell which way a sideways surface was turned. */
     rotation: Int = 0,
-    /** The sky: the sun or moon that lights Scia, Crinale, Deserto and Orma, and Notturno's night. */
+    /** The sky: the sun or moon that lights Scia, Crinale, Deserto, Orma and Sentiero, and Notturno's night. */
     sky: SkyState? = null,
     /** The weather outside now: Scia, Deserto and Orma read its wind. */
     private val weather: Wx? = null,
@@ -59,7 +59,7 @@ class Scene(
      * surface is a turned one; the display's rotation says which way. Tiles are never turned.
      */
     val quarter: Int = if (coverOverride != null || w <= h) 0 else if (rotation == 3) 3 else 1
-    private val turned = quarter != 0 && style != Style.MAREA && style != Style.DESERTO && style != Style.SCIA && style != Style.CRINALE
+    private val turned = quarter != 0 && style == Style.ORBITA
     /** The glass's own upright size, in which the hinge styles are laid out before turning. */
     private val gw: Int = if (turned) h else w
     private val gh: Int = if (turned) w else h
@@ -94,8 +94,6 @@ class Scene(
     /** Deserto, Scia and Crinale: whether the ground was lit from the left (the morning) and by night, so the renderer knows when to relight it. */
     val litMorning: Boolean = (sky?.minutes ?: 600) < 720
     val atNight: Boolean = sky?.day == false
-    /** Deserto: the light's height the dune was lit for, so the renderer relights it as the sun climbs or sinks. */
-    val litAlt: Float = sky?.alt ?: -1f
     private val skyAt: SkyState? = sky
     /** Deserto: the skyline, to set the sun or moon above it. Declared before [n], because laying the grain sets it. */
     private var deserSky = FloatArray(0)
@@ -126,6 +124,14 @@ class Scene(
     var sea: Sea? = null
         private set
     private var ridges: Ridges? = null
+    /**
+     * Deserto, Orma and Sentiero: smooth sand under the one sky (see [Land]). Their grains are the sand's own, and
+     * are seen only while they are off their places: at rest the surface is whole and nothing of them shows.
+     */
+    var land: Land? = null
+        private set
+    /** Which of the sand's tones each of those grains takes, read from the picture beneath it (see [Backdrop]). */
+    var tone = ByteArray(0)
 
     val n: Int = when (style) {
         Style.ORBITA -> genOrbita()
@@ -253,142 +259,31 @@ class Scene(
         se.light(d[0], d[1], if (sky.shown) moon else 0f)
     }
 
-    // ---- Deserto: one great dune ----
-    /**
-     * Deserto (25 Nov 2026). The dune is a true heightfield seen from a low eye (see [Dune]), cast
-     * column by column from near to far, each cell lit by the low sun or moon and exposed for the
-     * brightest sand, as a camera would be. Its clock was removed on 28 Nov 2026: the sky above the
-     * crest is left empty.
-     *
-     * Clarity (12 Dec 2026). Before, the shade face fell almost as empty as the sky, so on the glass the
-     * dune read as a red line and a scatter of light, and the plain below, as bright as the lit face,
-     * took the eye. Now the whole dune stands as one solid form:
-     * - the shade face is sand lit by the open sky alone, a clear step above the empty sky and dimmer
-     *   than the lit face, so the silhouette is whole whichever side the light is on;
-     * - the sky is clean: only a few stars at night, thicker higher up, and no haze along the crest;
-     * - the crest is one clean edge, the accent where it is backlit and bright where the light catches it;
-     * - the plain below the horizon takes the same light at a lower exposure, eased in over the dune's
-     *   foot so nothing breaks, so the lit dune is the brightest sand on the glass and the subject.
-     * Tuned on renders of every light from a low dawn to a high noon, cover and main.
-     */
-    private fun genDeserto(): Int {
-        val lay = DesertoLayout(w, h, cover)
-        val minutes = skyAt?.minutes ?: 600
-        val night = skyAt?.day == false
-        // The light's real height: the Sky's 0 to 1 scaled back to degrees for this latitude
-        val topDeg = min(90f, 90f - abs(Sky.place.lat.toFloat()) + 23.44f + (if (night) 5f else 0f))
-        val dune = Dune(w, h, cover, lay, minutes < 720, (skyAt?.alt ?: .12f).coerceIn(0f, 1f) * topDeg)
-        val cell = 2f * dp
-        val cw = (w / cell).toInt() + 1; val ch = (h / cell).toInt() + 1
-        val light = FloatArray(cw * ch) { -1f }
-        val open = FloatArray(cw * ch)
-        val great = BooleanArray(cw * ch)
-        val skyline = FloatArray(cw)
-        for (i in 0 until cw) {
-            val x = (i + .5f) * cell
-            var ymax = h.toFloat()
-            var z = 3f
-            while (z < 900f && ymax > 0f) {
-                val xw = (x - dune.cx) * z / dune.f
-                val hh = dune.height(xw, z)
-                val ys = lay.horizon + (dune.eye - hh) * dune.f / z
-                if (ys < ymax) {
-                    val b = dune.light(xw, z); val o = dune.open
-                    val j0 = max(0, (ys / cell).toInt()); val j1 = min(ch, (ymax / cell).toInt() + 1)
-                    for (j in j0 until j1) { val q = j * cw + i; if (light[q] < 0f) { light[q] = b; open[q] = o; great[q] = hh > 2f } }
-                    ymax = ys
-                }
-                z *= 1.012f
-            }
-            skyline[i] = ymax
-        }
-        // Exposed for the brightest sand of the great dune (its 98th percentile)
-        val hist = IntArray(256); var lit = 0
-        for (q in light.indices) if (light[q] >= 0f && great[q]) { hist[(light[q] * 255f).toInt().coerceIn(0, 255)]++; lit++ }
-        var top = 1f
-        if (lit > 0) { var acc = 0; for (b in 0 until 256) { acc += hist[b]; if (acc >= lit * .98f) { top = max(b / 255f, .01f); break } } }
-        deserSky = skyline; deserCell = cell
-        val rng = Rng(151)
-        val budget = (cap * .88f).toInt()
-        var k = 0
-        val tries = (cap * 2.2f).toInt()
-        val fillBase = if (night) .12f else .16f
-        // Where the plain's lower exposure eases in: from just above the horizon, over the dune's foot
-        val easeTop = lay.horizon - .01f * h; val easeSpan = .07f * h
-        val rimTop = .5f * dp; val rimDepth = 2.8f * dp
-        for (t in 0 until tries) {
-            if (k >= budget) break
-            val x = rng.next() * w; val y = rng.next() * h
-            val i = (x / cell).toInt().coerceAtMost(cw - 1); val j = (y / cell).toInt().coerceAtMost(ch - 1)
-            val q = j * cw + i
-            val raw = light[q]
-            val sk = skyline[i]
-            var dens: Float; var c: Int
-            if (raw < 0f) {
-                // The sky: clean by day; at night a few stars, more of them higher up
-                dens = if (night) .0035f + .006f * (1f - y / max(sk, 1f)).coerceIn(0f, 1f) else .0012f
-                c = if (night && rng.next() < .45f) 0 else 2
-            } else {
-                val b = min(1f, raw / top)
-                val key = b * sqrt(b)
-                // The shade is sand too, lit by the open sky
-                val fill = fillBase * (.5f + .5f * open[q])
-                val onDune = fill + .86f * key
-                var e = ((y - easeTop) / easeSpan).coerceIn(0f, 1f); e = e * e * (3f - 2f * e)
-                dens = onDune * (1f - e) + (fill * .8f + .86f * key * .45f) * e
-                c = if (key * (1f - .55f * e) > .2f) 0 else 2
-                // The crest: one clean edge, the accent where backlit, bright where the light catches it
-                if (great[q] && y - sk >= -rimTop && y - sk < rimDepth) {
-                    if (b < .25f) { dens = .95f; c = 1 } else { dens = max(dens, .9f); c = 0 }
-                }
-            }
-            if (rng.next() >= dens) continue
-            hx[k] = x; hy[k] = y; col[k] = c.toByte(); hash[k] = rng.next()
-            k++
-        }
-        return k + desertoPlume(k, skyline, cell, cw, lay)
+    // ---- Deserto, Orma and Sentiero: smooth sand under one sky (see [Land]) ----
+    private fun lie(): Land {
+        val lat = Sky.place.lat.toFloat()
+        val top = min(90f, 90f - abs(lat) + (if (skyAt?.day == false) 28.6f else 23.44f))
+        return Land(w, h, dp, style, cover, skyAt, weather, lat < 0f, top).also { land = it; tone = ByteArray(cap) }
     }
+    /** As many grains as the moving sand needs: fine, and never the whole surface. */
+    private val loose: Int get() = (cap * .5f).toInt()
 
-    /**
-     * Deserto's plume (28 Nov 2026): the real wind outside, from the weather reading, lifting sand off the
-     * crest. Its part across the view sets the side it streams to (east to the right, as on a map) and,
-     * past about 5 m/s, when dry sand starts to move, its strength and reach. Stippled from the
-     * silhouette downwind, densest at the lip and thinning as it rises and spreads, so the crest
-     * smokes the way a real dune does. A calm day, or no reading, leaves the crest clean.
-     */
-    private fun desertoPlume(from: Int, skyline: FloatArray, cell: Float, cw: Int, lay: DesertoLayout): Int {
-        val wx = weather ?: return 0
-        if (wx.precip > .2f) return 0 // wet sand does not blow
-        val across = -sin(Math.toRadians(wx.dir.toDouble())).toFloat() * wx.wind
-        val strength = ((abs(across) - 5f) / 9f).coerceIn(0f, 1f)
-        if (strength <= 0f) return 0
-        val side = if (across > 0f) 1f else -1f
-        val reach = w * (.10f + .30f * strength)
-        val rise = 34f * dp * (.5f + strength)
-        val rng = Rng(173)
-        var k = from
-        val room = min(cap, from + (cap * .12f * (.35f + .65f * strength)).toInt())
-        var tries = (room - from) * 6
-        val span = (lay.horizon - lay.sy).coerceAtLeast(1f)
-        while (k < room && tries-- > 0) {
-            val x0 = rng.next() * w
-            val sk = skyline[(x0 / cell).toInt().coerceIn(0, cw - 1)]
-            // Only the dune's upper silhouette smokes, the summit most
-            val crest = ((lay.horizon - sk) / span).coerceIn(0f, 1f)
-            if (rng.next() > crest * crest) continue
-            val t = rng.next().pow(1.5f)
-            if (rng.next() > (1f - t) * .8f) continue
-            val x = x0 + side * t * reach
-            val spread = (2f + 22f * t) * dp
-            // Lifted off the lip and carried out level, sagging a little as the wind lets it go
-            val y = sk - 1.2f * dp - rise * (1.6f * t - .7f * t * t) + (rng.next() - .5f) * spread
-            if (x < 0f || x >= w || y < 0f) continue
-            // Above the sand it lands over, never through it
-            if (y > skyline[(x / cell).toInt().coerceIn(0, cw - 1)] - .8f * dp) continue
-            hx[k] = x; hy[k] = y; col[k] = (if (t < .35f) 0 else 2).toByte(); hash[k] = rng.next()
-            k++
+    /** Deserto: the sand that can slip or be stirred lies anywhere on the dune and the plain. */
+    private fun genDeserto(): Int {
+        val ld = lie()
+        deserSky = ld.skyline; deserCell = 1f
+        val rng = Rng(151)
+        var k = 0
+        // Half of it lies about the summit, where the fold shakes a slip loose; the rest waits for a finger
+        val top = ld.skyline.indices.minByOrNull { ld.skyline[it] } ?: (w / 2)
+        while (k < loose) {
+            val slip = k < loose / 2
+            val x = if (slip) top + (rng.next() - .5f) * w * .52f else rng.next() * w
+            if (x < 0f || x >= w) continue
+            val sk = ld.skyline[x.toInt().coerceIn(0, w - 1)]
+            hx[k] = x; hy[k] = (sk + (if (slip) min(160f * dp, h - sk) else h - sk) * rng.next()).coerceAtMost(h - 1f); hash[k] = rng.next(); k++
         }
-        return k - from
+        return k
     }
 
     /** Deserto: where the sky meets the sand, column by column, to set the sun or moon above it. */
@@ -398,186 +293,87 @@ class Scene(
         return s[(x / deserCell).toInt().coerceIn(0, s.size - 1)]
     }
 
-    // ---- Orma: today's steps, a trail of footprints pressed into the sand ----
+    // ---- Orma: today's steps, walking away across the sand ----
     /**
-     * The walk's line on the upright glass: in from the bottom edge, then sweeping side to side up
-     * the glass as a walk along a beach does, each day its own way. Points every dp.
-     */
-    private fun ormaLine(): Pair<FloatArray, FloatArray> {
-        val rng = Rng((walkDay % 2_000_000L).toInt() + 17)
-        val top = gh * .07f; val bot = gh * .95f
-        val rows = max(2, ((bot - top) / (118f * dp)).toInt())
-        val sp = (bot - top) / rows
-        var side = if (rng.next() < .5f) 0 else 1
-        val px = ArrayList<Float>(); val py = ArrayList<Float>()
-        px += gw * (.34f + .32f * rng.next()); py += gh + 30f * dp
-        var y = bot
-        for (i in 0..rows) {
-            // Each sweep reaches its own distance across, so the turns never line up
-            val reachOut = .06f + .22f * rng.next()
-            px += gw * (if (side == 0) reachOut else 1f - reachOut); py += y + (rng.next() - .5f) * sp * .4f
-            if (i < rows) { px += gw * (.36f + .28f * rng.next()); py += y - sp * (.35f + .3f * rng.next()) }
-            side = side xor 1; y -= sp
-        }
-        // Catmull-Rom through the points, sampled about every dp
-        val ox = ArrayList<Float>(); val oy = ArrayList<Float>()
-        val n = px.size
-        for (i in 0 until n - 1) {
-            val i0 = max(0, i - 1); val i3 = min(n - 1, i + 2)
-            val seg = hypot(px[i + 1] - px[i], py[i + 1] - py[i])
-            val k = max(2, (seg / dp).toInt())
-            for (q in 0 until k) {
-                val t = q / k.toFloat(); val t2 = t * t; val t3 = t2 * t
-                fun cr(a: Float, b: Float, c: Float, d: Float) = .5f * (2f * b + (-a + c) * t + (2f * a - 5f * b + 4f * c - d) * t2 + (-a + 3f * b - 3f * c + d) * t3)
-                ox += cr(px[i0], px[i], px[i + 1], px[i3]); oy += cr(py[i0], py[i], py[i + 1], py[i3])
-            }
-        }
-        ox += px[n - 1]; oy += py[n - 1]
-        return ox.toFloatArray() to oy.toFloatArray()
-    }
-
-    /**
-     * The hollow of one footprint in its own frame, in units of about a dp: [u] forward, [v] to the
-     * right, [out] +1 for a right foot (its outer edge to the right). A heel, a broad ball, the outer
-     * edge joining them with the arch lifted on the inside, and five toes, the big toe inside.
-     */
-    private fun footAt(u: Float, v: Float, out: Float): Float {
-        fun ell(cu: Float, cv: Float, ru: Float, rv: Float): Float {
-            val a = (u - cu) / ru; val b = (v - cv) / rv
-            return ((1f - (a * a + b * b)) * 2.2f).coerceIn(0f, 1f)
-        }
-        var h = max(ell(-5f, .15f * out, 2.5f, 2.2f), ell(1.2f, -.35f * out, 2.9f, 3f))
-        h = max(h, ell(-1.9f, 1.55f * out, 3.6f, .95f))
-        h = max(h, .9f * ell(5.15f, -1.75f * out, 1.2f, 1.2f))
-        h = max(h, .9f * ell(5.55f, -.25f * out, .78f, .78f))
-        h = max(h, .9f * ell(5.3f, .85f * out, .7f, .7f))
-        h = max(h, .9f * ell(4.85f, 1.8f * out, .64f, .64f))
-        h = max(h, .9f * ell(4.2f, 2.6f * out, .58f, .58f))
-        return h
-    }
-
-    /**
-     * Orma (27 Nov 2026). Today's steps pressed into smooth, wind-rippled sand as a trail of
-     * footprints, one print for every [perPrint] steps, laid in the order they were walked along a
-     * line that enters at the bottom of the glass and sweeps up it. The stride follows the pace
-     * (a stroll short, brisk walking long, a run longest and dug in at the toes); after a quarter of
-     * an hour still, the feet stand side by side before the trail goes on. The prints are softened by
-     * the real wind (28 Nov 2026): each by as much as today's wind has blown over it since it was made
-     * (see [Gusts]), so a still day keeps the morning crisp and a gale fills it in by lunch. The last
-     * hour's rims wear the accent, and the low sun lights each hollow's far wall. The trail stops where
-     * you are now; ahead of it the sand is untouched.
+     * Orma. Today's steps as prints in the sand, one for every [perPrint] steps, laid in the order they were
+     * walked: in at the foot of the glass and away towards the horizon, wandering as a walk does, each day its own
+     * way. The stride follows the pace (a stroll short, a run longest and dug in at the toes); after a quarter of an
+     * hour still, the feet stand side by side before the trail goes on. Each print is softened by as much as
+     * today's real wind has blown over it since (see [Gusts]), and the last hour's wear the accent. The trail
+     * stops where you are now; ahead of it the sand is untouched.
      */
     private fun genOrma(): Int {
-        val (lx, ly) = ormaLine()
-        val m = lx.size
+        val ld = lie()
+        val rng = Rng((walkDay % 2_000_000L).toInt() + 17)
+        val near = ld.f * ld.eye / (h - ld.horizon)
+        // The line of the walk, by how far off it is: it sweeps from side to side of what the eye can see there
+        val reach = min(w * .5f / ld.f, .5f) * .92f
+        val turns = 2.5f + 1.1f * rng.next(); val at = 6.283f * rng.next(); val at2 = 6.283f * rng.next()
+        fun lineAt(z: Float): Float { val q = kotlin.math.ln(z / near); return reach * z * (.56f * sin(turns * q + at) + .17f * sin(turns * 2.3f * q + at2)) }
+        val m = 2400; val far = near * 11f
+        val lz = FloatArray(m) { near * 1.02f * (far / near).pow(it / (m - 1f)) }; val lx = FloatArray(m) { lineAt(lz[it]) }
         val len = FloatArray(m)
-        for (i in 1 until m) len[i] = len[i - 1] + hypot(lx[i] - lx[i - 1], ly[i] - ly[i - 1])
-        // Each print: arc length, foot (+1 right, -1 left), age in hours, a run, and whether it stands beside the last
+        for (i in 1 until m) len[i] = len[i - 1] + hypot(lx[i] - lx[i - 1], lz[i] - lz[i - 1])
+        // Each print: how far along, foot (+1 right, -1 left), age in hours, and whether it ran
         val ps = ArrayList<FloatArray>()
         fun lay(per: Float): Float {
             ps.clear()
-            var acc = 0f; var s = 20f * dp; var last = -999; var foot = 1f
+            var acc = 0f; var s = -.3f; var last = -999; var foot = 1f
             for (t in walk.indices) {
                 val spm = walk[t]
                 if (spm <= 0f) continue
                 acc += spm
                 while (acc >= per) {
                     acc -= per
-                    val stride = (if (spm < 60f) 26f else if (spm < 100f) 33f else if (spm < 130f) 37f else 47f) * dp
                     if (last >= 0 && t - last > 15 && ps.isNotEmpty()) {
                         val p = ps[ps.size - 1]
-                        ps += floatArrayOf(p[0], -p[1], p[2], 0f, 1f)
-                        s += 22f * dp
+                        ps += floatArrayOf(p[0], -p[1], p[2], 0f)
+                        s += .45f
                     }
-                    s += stride
-                    ps += floatArrayOf(s, foot, (walkNow - t) / 60f, if (spm >= 130f) 1f else 0f, 0f)
+                    s += if (spm < 60f) .62f else if (spm < 100f) .76f else if (spm < 130f) .86f else 1.08f
+                    ps += floatArrayOf(s, foot, (walkNow - t) / 60f, if (spm >= 130f) 1f else 0f)
                     foot = -foot; last = t
                 }
             }
             return s
         }
         var per = 100f
-        if (walk.isNotEmpty()) while (lay(per) > len[m - 1] - 10f * dp && per < 20_000f) per += 50f
+        if (walk.isNotEmpty()) while (lay(per) > len[m - 1] - .3f && per < 20_000f) per += 50f
         perPrint = per.toInt(); prints = ps.size
-
-        val cell = dp
-        val cw = (gw / cell).toInt() + 2; val ch = (gh / cell).toInt() + 2
-        val hol = FloatArray(cw * ch); val fresh = FloatArray(cw * ch); val push = FloatArray(cw * ch)
-        val big = 2f
         var seg = 0
-        // Indole: which print each cell belongs to (its index + 1), over a footprint a quarter larger so
-        // the rim goes with its hollow, and where each print's middle lies, for the footfalls' replay
-        val owner = IntArray(cw * ch); val ownH = FloatArray(cw * ch)
-        val pcx = FloatArray(ps.size); val pcy = FloatArray(ps.size)
-        for ((pi, p) in ps.withIndex()) {
+        val out = ArrayList<Land.Print>(ps.size)
+        for (p in ps) {
             while (seg < m - 2 && len[seg + 1] < p[0]) seg++
-            val x = lx[seg]; val y = ly[seg]
-            val a = kotlin.math.atan2(ly[seg + 1] - y, lx[seg + 1] - x)
-            val foot = p[1]; val age = p[2]; val run = p[3] > .5f
-            val depth = .45f + .55f * exp(-blown(walkNow - age * 60f, walkNow.toFloat()))
-            val recent = age < 1f
-            val ca = cos(a); val sa = sin(a)
-            // The foot sits to its own side of the line, turned out a little, as feet are
-            val fx = x - sa * 6.5f * dp * foot; val fy = y + ca * 6.5f * dp * foot
-            pcx[pi] = fx + ca * 1.5f * dp * big; pcy[pi] = fy + sa * 1.5f * dp * big
-            val turn = .09f * foot; val ct = cos(turn); val st = sin(turn)
-            val reachR = 9f * big * dp
-            val i0 = ((fx - reachR) / cell).toInt().coerceAtLeast(0); val i1 = ((fx + reachR) / cell).toInt().coerceAtMost(cw - 1)
-            val j0 = ((fy - reachR) / cell).toInt().coerceAtLeast(0); val j1 = ((fy + reachR) / cell).toInt().coerceAtMost(ch - 1)
-            for (j in j0..j1) for (i in i0..i1) {
-                val dx = (i + .5f) * cell - fx; val dy = (j + .5f) * cell - fy
-                val u0 = (dx * ca + dy * sa) / (dp * big); val v0 = (-dx * sa + dy * ca) / (dp * big)
-                val u = u0 * ct + v0 * st; val v = -u0 * st + v0 * ct
-                val q = j * cw + i
-                val wide = footAt(u * .8f, v * .8f, foot)
-                if (wide > ownH[q]) { ownH[q] = wide; owner[q] = pi + 1 }
-                var hh = footAt(u, v, foot) * depth
-                // A run lands on the forefoot: the heel barely down, sand thrown up behind the ball
-                if (run) hh *= ((u + 6f) / 5f).coerceIn(.25f, 1f)
-                if (hh <= 0f) continue
-                if (hh > hol[q]) hol[q] = hh
-                if (recent && hh > fresh[q]) fresh[q] = hh
-                val pu = (u + .6f) / 1.6f; val pv = v / 3.6f
-                push[q] += exp(-(pu * pu + pv * pv)) * (if (run) .55f else .25f) * depth
-            }
+            val turn = kotlin.math.atan2(lx[seg + 1] - lx[seg], lz[seg + 1] - lz[seg])
+            // Each foot to its own side of the line, turned out a little, as feet are
+            out += Land.Print(lx[seg] + p[1] * .14f * cos(turn), lz[seg] - p[1] * .14f * sin(turn), turn, p[1],
+                .45f + .55f * exp(-blown(walkNow - p[2] * 60f, walkNow.toFloat())), p[3] > .5f, p[2] < 1f)
         }
-        // The rim: a little wider than the hollow, less the hollow itself
-        val broad = blur(hol.copyOf(), cw, ch, 1)
-        val broadF = blur(fresh.copyOf(), cw, ch, 1)
-        // The low light, from the side the sun or moon is on: the hollow's far wall catches it
-        val soft = blur(hol.copyOf(), cw, ch, 1)
-        val morning = (skyAt?.minutes ?: 600) < 720
-        val lxd = if (morning) .8f else -.8f; val lyd = .6f
-        val rng = Rng(149)
-        var k = 0; var guard = 0
-        while (k < cap && guard < cap * 40) {
-            guard++
-            val x = rng.next() * gw; val y = rng.next() * gh
-            val ci = (x / cell).toInt().coerceIn(1, cw - 2); val cj = (y / cell).toInt().coerceIn(1, ch - 2)
-            val q = cj * cw + ci
-            val ho = hol[q]
-            val rim = (broad[q] * 2.4f - ho * 1.5f + push[q] * .4f).coerceIn(0f, 1f)
-            val rimF = (broadF[q] * 2.4f - fresh[q] * 1.5f).coerceIn(0f, 1f)
-            val gxh = (soft[q + 1] - soft[q - 1]) * .5f; val gyh = (soft[q + cw] - soft[q - cw]) * .5f
-            val lit = ((gxh * lxd + gyh * lyd) * 4f).coerceIn(-1f, 1f)
-            // The sand itself: fine ripples smoothed by the wind, quiet enough for a print to read
-            val ph = ((y + 4f * dp * sin(x / (70f * dp)) + 2f * dp * sin(x / (23f * dp) + 1f)) / (11f * dp)) % 1f
-            val ripple = if (ph < .7f) (ph / .7f).pow(1.4f) else (1f - (ph - .7f) / .3f).pow(2.6f)
-            val open = 1f - ho
-            val dens = (.15f + .11f * ripple) * open * open * open + .015f * ho +
-                1.15f * rim * open * (1f - .6f * (-lit).coerceIn(0f, 1f)) + .75f * lit.coerceIn(0f, 1f) * ho
-            if (rng.next() > dens) continue
-            val c = if (rimF > .2f && lit > -.2f) 1 else if (rim > .2f || lit > .3f || ripple > .75f) 0 else 2
-            hx[k] = x; hy[k] = y; col[k] = c.toByte(); hash[k] = rng.next()
-            // Indole: a grain in a print is pressed out from the print's middle when its step is replayed;
-            // with no steps yet, the untouched ripples lift a breath, the way the walk will come, from the bottom up
-            val own = owner[q] - 1
-            if (own >= 0) {
-                gp[k] = if (ps.size > 1) own / (ps.size - 1f) else 0f
-                ga[k] = (x - pcx[own]) * .32f; gb[k] = (y - pcy[own]) * .32f
-            } else if (ps.isEmpty()) {
-                gp[k] = 1f - y / gh; ga[k] = 0f; gb[k] = -1.6f * dp * ripple
-            } else gp[k] = -1f
+        ld.prints = out
+        // The sand of the prints, which the fold presses again in the order they were walked, and the rest
+        val gr = Rng(149)
+        var k = 0
+        val own = if (out.isEmpty()) 0 else (loose * .55f).toInt()
+        // More of it where a print is larger to the eye
+        val share = FloatArray(out.size); var sum = 0f
+        for ((i, p) in out.withIndex()) { sum += 1f / (p.z * p.z); share[i] = sum }
+        for (q in 0 until own) {
+            val at0 = gr.next() * sum
+            val i = share.indexOfFirst { it >= at0 }.coerceAtLeast(0); val p = out[i]
+            val u = (gr.next() * 17f - 8.5f) * Land.UNIT; val v = (gr.next() * 11f - 5.5f) * Land.UNIT
+            val g = ld.project(p.x + v * cos(p.turn) + u * sin(p.turn), p.z - v * sin(p.turn) + u * cos(p.turn))
+            if (g[0] < 0f || g[0] >= w || g[1] >= h || g[1] < ld.horizon) continue
+            val c = ld.project(p.x, p.z)
+            hx[k] = g[0]; hy[k] = g[1]; hash[k] = gr.next()
+            gp[k] = if (out.size > 1) i / (out.size - 1f) else 0f
+            ga[k] = (g[0] - c[0]) * .36f; gb[k] = (g[1] - c[1]) * .36f
+            k++
+        }
+        while (k < loose) {
+            val x = gr.next() * w; val y = ld.horizon + (h - ld.horizon) * gr.next()
+            hx[k] = x; hy[k] = y; hash[k] = gr.next()
+            // With no steps yet, a breath runs up the untouched sand, the way the walk will go
+            if (out.isEmpty()) { gp[k] = (h - y) / (h - ld.horizon); ga[k] = 0f; gb[k] = -2.2f * dp * hash[k] } else gp[k] = -1f
             k++
         }
         return k
@@ -600,100 +396,38 @@ class Scene(
 
     // ---- Sentiero: raked gravel, worn by the day's touches ----
     /**
-     * Sentiero (24 Nov 2026). Raked gravel, fine level lines across the glass, worn by your hand:
-     * every touch on the home screen today presses a hollow with the gravel banked round it, and
-     * every swipe drags a path. Where you go often the hollow is deep and bare; the last hour's
-     * banks wear the accent. At midnight the garden is raked again. The trail is today's, on this
+     * Sentiero. Raked gravel running away to the horizon, its lines meeting at the foot of the sun or moon, worn
+     * by your hand: every touch on the home screen today presses a hollow where it fell, with the gravel raked in
+     * rings round it, and every swipe drags a path. The last hour's rims wear the accent. At midnight the garden
+     * is raked again. A touch in the sky finds no gravel and leaves no mark. The trail is today's, on this
      * screen, kept on the phone (see [Trail]).
      */
     private fun genSentiero(): Int {
-        val cell = 4f * dp
-        val cw = (gw / cell).toInt() + 2; val ch = (gh / cell).toInt() + 2
-        val wear = FloatArray(cw * ch); val fresh = FloatArray(cw * ch)
-        fun splat(x: Float, y: Float, sig: Float, amt: Float, recent: Boolean) {
-            val s = sig / cell; val cx0 = x / cell; val cy0 = y / cell
-            val rad = (s * 3f).toInt() + 1
-            val i0 = (cx0.toInt() - rad).coerceAtLeast(0); val i1 = (cx0.toInt() + rad).coerceAtMost(cw - 1)
-            val j0 = (cy0.toInt() - rad).coerceAtLeast(0); val j1 = (cy0.toInt() + rad).coerceAtMost(ch - 1)
-            val inv = 1f / (2f * s * s)
-            for (j in j0..j1) for (i in i0..i1) {
-                val ddx = i - cx0; val ddy = j - cy0
-                val v = amt * kotlin.math.exp(-(ddx * ddx + ddy * ddy) * inv)
-                wear[j * cw + i] += v
-                if (recent) fresh[j * cw + i] += v
-            }
+        val ld = lie()
+        // The trail is kept as places on the upright glass; on this surface they lie where the finger fell
+        val uw = if (quarter == 0) w else h; val uh = if (quarter == 0) h else w
+        val pts = trail.copyOf()
+        for (q in 0 until pts.size / 4) {
+            val x = trail[4 * q] * uw; val y = trail[4 * q + 1] * uh
+            when (quarter) { 0 -> { pts[4 * q] = x; pts[4 * q + 1] = y }; 1 -> { pts[4 * q] = y; pts[4 * q + 1] = uw - x }; else -> { pts[4 * q] = uh - y; pts[4 * q + 1] = x } }
         }
-        // Each record is fx, fy, kind (0 a tap, 1 a stroke's start, 2 its next point) and age in hours
-        val m = trail.size / 4
-        var px = 0f; var py = 0f
-        for (q in 0 until m) {
-            val x = trail[4 * q] * gw; val y = trail[4 * q + 1] * gh
-            val kind = trail[4 * q + 2].toInt(); val recent = trail[4 * q + 3] < 1f
-            when (kind) {
-                0 -> splat(x, y, 9f * dp, .9f, recent)
-                1 -> splat(x, y, 5f * dp, .45f, recent)
-                else -> {
-                    // A swipe is a path, not a row of prints: laid every 3 dp from the last point
-                    val seg = hypot(x - px, y - py)
-                    val steps = (seg / (3f * dp)).toInt().coerceIn(1, 400)
-                    for (st in 1..steps) { val t = st / steps.toFloat(); splat(px + (x - px) * t, py + (y - py) * t, 5f * dp, .45f * 3f * dp / (8f * dp), recent) }
-                }
-            }
-            px = x; py = y
-        }
-        val hollow = FloatArray(wear.size) { 1f - kotlin.math.exp(-wear[it] * 2.2f) }
-        // The bank: a broader spread of the wear, less the hollow itself
-        val broad = blur(hollow.copyOf(), cw, ch, 3); val broadF = blur(FloatArray(fresh.size) { 1f - kotlin.math.exp(-fresh[it] * 2.2f) }, cw, ch, 3)
+        ld.wear(pts)
         val rng = Rng(131)
-        val rake = 7f * dp
-        var k = 0; var guard = 0
-        while (k < cap && guard < cap * 40) {
-            guard++
-            val x = rng.next() * gw; val y = rng.next() * gh
-            val q = (y / cell).toInt().coerceIn(0, ch - 1) * cw + (x / cell).toInt().coerceIn(0, cw - 1)
-            val ho = hollow[q]
-            val rim = (broad[q] * 2.2f - ho * 1.2f).coerceIn(0f, 1f)
-            // The lines, with a gentle swell so they read as raked by hand
-            val ph = ((y + 3f * dp * sin(x / (90f * dp))) / rake) % 1f
-            val line = kotlin.math.exp(-((ph - .5f) / .16f).let { it * it })
-            val dens = (.03f + .62f * line * line) * (1f - ho) * (1f - ho) + 1.1f * rim * (1f - ho)
-            if (rng.next() > dens) continue
-            val c = if (rim > .25f && broadF[q] > broad[q] * .5f) 1 else if (rim > .25f || line > .6f) 0 else 2
-            hx[k] = x; hy[k] = y; col[k] = c.toByte(); hash[k] = rng.next()
-            // Indole: the rake passes out from the hinge, combing each grain towards its line's middle and
-            // heaving it a little ahead of the tines; it lifts round the day's hollows, so the paths stay
-            val keep = (1f - ho) * (1f - ho) * (1f - rim)
-            gp[k] = if (cover) x / gw else abs(x - gcx) / (gw / 2f)
-            ga[k] = 0f; gb[k] = (.5f - ph) * rake * .62f * keep
-            gc[k] = (if (cover || x >= gcx) 1f else -1f) * keep
-            k++
+        for (k in 0 until loose) {
+            val x = rng.next() * w; val y = ld.horizon + (h - ld.horizon) * rng.next()
+            hx[k] = x; hy[k] = y; hash[k] = rng.next()
+            // Indole: the rake passes out from the hinge, combing each grain towards its line's crown and heaving it
+            // a little ahead of the tines; it lifts round the day's hollows, so the paths stay
+            val g = ld.ground(x, y)
+            val keep = ((ld.worn(x, y) - Land.RINGS) / .08f).coerceIn(0f, 1f)
+            val along = when (quarter) { 0 -> if (cover) x / w else abs(x - w / 2f) / (w / 2f)
+                1 -> if (cover) (h - y) / h else abs(y - h / 2f) / (h / 2f); else -> if (cover) y / h else abs(y - h / 2f) / (h / 2f) }
+            gp[k] = along
+            val tine = Land.TINE * ld.f / g[1]
+            ga[k] = ((.5f - ld.rake(g[0], g[1])) * tine * .5f).coerceIn(-7f * dp, 7f * dp) * keep; gb[k] = 0f
+            gc[k] = (if (quarter != 0 || cover || x >= w / 2f) 1f else -1f) * keep
         }
-        return k
-    }
-
-    /** Three passes of a box blur of [r] cells each way: near enough a Gaussian. In place; returns [a]. */
-    private fun blur(a: FloatArray, cw: Int, ch: Int, r: Int): FloatArray {
-        val t = FloatArray(a.size)
-        val span = 2 * r + 1f
-        repeat(3) {
-            for (j in 0 until ch) {
-                var acc = 0f
-                for (i in -r..r) acc += a[j * cw + i.coerceIn(0, cw - 1)]
-                for (i in 0 until cw) {
-                    t[j * cw + i] = acc / span
-                    acc += a[j * cw + (i + r + 1).coerceAtMost(cw - 1)] - a[j * cw + (i - r).coerceAtLeast(0)]
-                }
-            }
-            for (i in 0 until cw) {
-                var acc = 0f
-                for (j in -r..r) acc += t[j.coerceIn(0, ch - 1) * cw + i]
-                for (j in 0 until ch) {
-                    a[j * cw + i] = acc / span
-                    acc += t[(j + r + 1).coerceAtMost(ch - 1) * cw + i] - t[(j - r).coerceAtLeast(0) * cw + i]
-                }
-            }
-        }
-        return a
+        return loose
     }
 
     /**
@@ -702,21 +436,16 @@ class Scene(
      */
     fun glassFrac(x: Float, y: Float): FloatArray {
         val gx0: Float; val gy0: Float
-        when { !turned -> { gx0 = x; gy0 = y }; quarter == 1 -> { gx0 = gw - y; gy0 = x }; else -> { gx0 = y; gy0 = gh - x } }
-        return floatArrayOf((gx0 / gw).coerceIn(0f, 1f), (gy0 / gh).coerceIn(0f, 1f))
+        val uw = if (quarter == 0) w else h; val uh = if (quarter == 0) h else w
+        when (quarter) { 0 -> { gx0 = x; gy0 = y }; 1 -> { gx0 = uw - y; gy0 = x }; else -> { gx0 = y; gy0 = uh - x } }
+        return floatArrayOf((gx0 / uw).coerceIn(0f, 1f), (gy0 / uh).coerceIn(0f, 1f))
     }
 
     // ---- The disc rides a ring round the hinge: low at dawn and dusk, highest at noon ----
     /** x, y and radius of the disc for [sky]. */
     fun disc(sky: SkyState): FloatArray {
-        if (style == Style.DESERTO) {
-            // Low in the sky on the side the light comes from, always above the sand
-            val rad = (if (cover) .07f else .055f) * min(w, h)
-            val x = if (sky.minutes < 720) w * (if (cover) .13f else .17f) else w * (if (cover) .87f else .83f)
-            val ground = skyAtX(x) - rad - 10f * dp
-            val high = h * .10f + rad
-            return floatArrayOf(x, ground - (ground - high).coerceAtLeast(0f) * sky.alt.coerceIn(0f, 1f) * .6f, rad)
-        }
+        // One sky: in its true direction, as high as it stands
+        land?.let { val b = it.body(sky.az, sky.alt, it.rad); return floatArrayOf(b[0], b[1], it.rad) }
         if (style == Style.SCIA || style == Style.CRINALE) {
             // In the open sky, on the side the light comes from: just clear of the horizon as it rises, high at its highest
             val rad = (if (cover) .07f else .055f) * min(w, h)
@@ -741,6 +470,16 @@ class Scene(
      * along the arc is the order of height in the real sky.
      */
     fun spark(p: Spark, sky: SkyState? = null): FloatArray {
+        land?.let {
+            // On the same map as the sun and moon, so the way they stand to one another is the real one
+            val b = it.body(p.az, p.alt, 3f * dp, 10f * dp)
+            if (sky != null && sky.shown) {
+                // Only where the drawn moon, larger than life, would cover it: out past the rim, the way it lies
+                val d = disc(sky); val clear = d[2] + 9f * dp; val dx = b[0] - d[0]; val dy = b[1] - d[1]; val r = hypot(dx, dy)
+                if (r < clear) { b[0] = d[0] + (if (r < 1f) clear else dx / r * clear); b[1] = d[1] + (if (r < 1f) 0f else dy / r * clear) }
+            }
+            return floatArrayOf(b[0], b[1], SparkPainter.width(p.size, dp) * 1.35f)
+        }
         if (style == Style.SCIA || style == Style.CRINALE) {
             // Over open sky: from east on the left to west on the right, as high as each really stands
             var x = w * (.08f + .84f * p.west)
@@ -1059,6 +798,8 @@ class Scene(
         val k = .010f * dt
         val damp = .915f.pow(dt)
         var energy = 0f
+        // Smooth sand shows a grain until it is all but home, so there it is followed closer in
+        val near = if (land != null) .05f else .01f
         val behind = ridges != null
         // Orbita's bow: its strength and centre ease towards the finger, never jumping
         val bowing = orbita && (bowHeld || bow > .002f)
@@ -1102,7 +843,7 @@ class Scene(
             vx[i] = (vx[i] - (ox[i] - tx) * k) * damp
             vy[i] = (vy[i] - (oy[i] - ty) * k) * damp
             ox[i] += vx[i] * dt; oy[i] += vy[i] * dt
-            val e = abs(vx[i]) + abs(vy[i]) + (abs(ox[i] - tx) + abs(oy[i] - ty)) * .01f
+            val e = abs(vx[i]) + abs(vy[i]) + (abs(ox[i] - tx) + abs(oy[i] - ty)) * near
             if (e > energy) energy = e
         }
         if (empty > 0f) {
@@ -1122,7 +863,7 @@ class Scene(
             }
         }
         val moving = energy > .01f * dp || pressed || empty > 0f || breathing
-        if (!moving) last = 0L
+        if (!moving) { last = 0L; if (land != null) { ox.fill(0f, 0, n); oy.fill(0f, 0, n) } }
         return moving
     }
 
