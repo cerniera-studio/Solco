@@ -824,12 +824,14 @@ class SolcoRenderer(private val ctx: Context, private val wake: Runnable) : GLSu
                     if (kept != null && kept.land.style == style && kept.finish == f && kept.sleeve == sleeve && kept.marks == marks && !kept.land.stale(sky, veil, kept.veil)) return@runCatching
                     val (lvl, _) = Power.read(ctx)
                     val ld = scene(ctx, bw, bh, 1, style, lvl, false, rotation, sky, wx).land ?: return@runCatching
-                    val back = Backdrop.land(ld, f, veil, true) { mine != warming }
+                    var laid: Bitmap? = null
+                    Bench.quietly { laid = Backdrop.land(ld, f, veil, true) { mine != warming } }
+                    val back = laid ?: return@runCatching
                     if (mine != warming) return@runCatching
                     synchronized(album) { album[key] = Kept(back, ld, f, sleeve, veil, marks) }
                     Log.d(TAG, "ready for the whole screen: ${style.name} ${f.name} ${bw}x$bh in ${SystemClock.elapsedRealtime() - t0} ms")
                 }.onFailure { Log.w(TAG, "warm", it) }
-            }, 350, java.util.concurrent.TimeUnit.MILLISECONDS)
+            }, 900, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
 
         // Pixels in, y down. A grain whose hash falls below uEmpty drops to a quarter (Concentrato).

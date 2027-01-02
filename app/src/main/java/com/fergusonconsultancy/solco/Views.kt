@@ -51,6 +51,8 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
     private var spark: Bitmap? = null
     private var sparks: List<FloatArray> = emptyList()
     private var finish = Finish.VISCONTI
+    /** The finish of the scene now up, which may be the one before while the next is painted. */
+    private var shownFinish = finish
     private val painter = ScenePainter()
     // Velatura: the disc as it was while the glaze glides, the sky it hangs in, and the cloud it is under
     private var was: Bitmap? = null
@@ -59,6 +61,12 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
     private var veil = 0f
     private var wasVeil = 0f
     private var showing = 0
+    /** The latest picture asked for, of a new scene and of a new sky: an earlier one is dropped when it arrives. */
+    @Volatile private var laying = 0
+    @Volatile private var glazing = 0
+    /** Whether a scene is on the bench, and what was asked of it meanwhile. */
+    private var waiting = false
+    private var then: ((Scene) -> Unit)? = null
 
     init { roundClip(22f) }
 
@@ -70,11 +78,22 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
     /** Lays the glaze to [to] over 2.4 s. [under]: the sky to hang the disc in, null for none. */
     private fun glaze(to: Float, under: SkyState?) {
         val s = scene ?: return
+        val ld = s.land ?: return glaze(s, to, under, null)
+        // Sand under a changed sky is a new picture: painted away from the page, and the glaze sets out when it is ready
+        val mine = ++glazing; val f = finish
+        Bench.preview {
+            if (mine != glazing || scene !== s) return@preview
+            val b = Backdrop.land(ld, f, to, true) { mine != glazing }
+            post { if (mine == glazing && scene === s) glaze(s, to, under, b) else b.recycle() }
+        }
+    }
+
+    private fun glaze(s: Scene, to: Float, under: SkyState?, laid: Bitmap?) {
         if (was !== disc) was?.recycle()
         was = disc
         wasVeil = veil
         veil = to
-        if (s.land != null) { if (wasBack !== back) wasBack?.recycle(); wasBack = back; back = Backdrop.paint(s, finish, to, tint = true) }
+        if (laid != null) { if (wasBack !== back) wasBack?.recycle(); wasBack = back; back = laid }
         if (under != null) dpos = place(s, under)
         disc = under?.let { DiscPainter.paint(finish, it, Prefs.luna(context), dpos[2], s.dp, tint = true, veil = to, sand = s.style.sandDisc) }
         glazeAt = SystemClock.uptimeMillis()
@@ -134,7 +153,8 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         val dp = resources.displayMetrics.density
         val (lvl, chg) = Power.read(context)
         val sky = Sky.now(Prefs.notturno(context), Notturno.previewAt).also { this.sky = it }
-        val s = Scene(width, height, dp, style, level = lvl, charging = chg, rotation = rotation,
+        val w = width; val h = height
+        fun lay() = Scene(w, h, dp, style, level = lvl, charging = chg, rotation = rotation,
             week = if (style == Style.CRINALE) Growth.week(context) else emptyArray(), weekNow = Ridges.now(),
             sky = sky,
             weather = if (style.readsWeather) Weather.now(context) else null,
@@ -151,13 +171,39 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
             if (se != null) { Weather.now(context)?.let { se.blow(it.wind, it.dir, atOnce = false) }; cloud() }
             else if (Prefs.shownStyle(context).readsWeather) rebuild() else cloud()
         } }
+        val v = Velatura.veil(context)
+        Copertina.read(context)
+        val mine = ++laying; val f = finish
+        glazing++
+        then = null
+        if (!style.smooth) { waiting = false; val s = lay(); install(s, Backdrop.paint(s, f, v, tint = true), sky, v, style); return }
+        // Sand is painted away from the page; what was showing stays up until it is ready
+        waiting = true
+        invalidate()
+        Bench.preview {
+            if (mine != laying) return@preview
+            val s = lay(); val ld = s.land ?: return@preview
+            val b = Backdrop.land(ld, f, v, true) { mine != laying }
+            if (mine != laying) { b.recycle(); return@preview }
+            Backdrop.dress(s, f, b, true)
+            post {
+                if (mine != laying) { b.recycle(); return@post }
+                waiting = false
+                install(s, b, sky, v, style)
+                then?.let { then = null; it(s); invalidate() }
+            }
+        }
+    }
+
+    private fun install(s: Scene, laid: Bitmap, sky: SkyState, v: Float, style: Style) {
+        val dp = s.dp
         back?.recycle(); disc?.recycle(); spark?.recycle(); was?.recycle()
         was = null; glazeAt = 0L; showing = 0
-        veil = Velatura.veil(context)
-        Copertina.read(context)
+        veil = v
+        shownFinish = finish
         if (wasBack !== back) wasBack?.recycle()
         wasBack = null
-        back = Backdrop.paint(s, finish, veil, tint = true)
+        back = laid
         dpos = place(s, sky)
         disc = if (sky.shown) DiscPainter.paint(finish, sky, Prefs.luna(context), dpos[2], dp, tint = true, veil = veil, sand = style.sandDisc) else null
         sparks = sky.sparks.map { s.spark(it, sky) }
@@ -169,26 +215,30 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         invalidate()
     }
 
+    /** Sets the scene going, or the one on the bench as soon as it is up. */
+    private fun act(f: (Scene) -> Unit) { if (waiting) then = f else scene?.let(f) }
+
     fun stir(dir: Int) {
-        scene?.stir(dir, false, false, SystemClock.uptimeMillis())
+        act { it.stir(dir, false, false, SystemClock.uptimeMillis()) }
         invalidate()
     }
 
     /** Alba: plays the dawn arrival, the pairing shown rising out of the crease. */
     fun rise() {
-        scene?.rise(SystemClock.uptimeMillis())
+        act { it.rise(SystemClock.uptimeMillis()) }
         invalidate()
     }
 
     /** Plays a fast fold with Concentrato as chosen, so it can be seen without flicking the phone. */
     fun flick() {
-        scene?.stir(1, true, true, SystemClock.uptimeMillis(), Prefs.depth(context).grain, Prefs.linger(context).decay)
+        act { it.stir(1, true, true, SystemClock.uptimeMillis(), Prefs.depth(context).grain, Prefs.linger(context).decay) }
         invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
-        val s = scene ?: return
-        val b = back ?: return
+        val s = scene; val b = back
+        if (s == null || b == null) { canvas.drawColor(finish.ground or 0xFF000000.toInt()); return }
+        if (b.width != width || b.height != height) canvas.drawColor(shownFinish.ground or 0xFF000000.toInt())
         val moving = s.step(SystemClock.uptimeMillis())
         val gone = SystemClock.uptimeMillis() - glazeAt
         val gliding = glazeAt > 0L && gone < Velatura.GLIDE
@@ -196,12 +246,12 @@ class PreviewView(c: Context, private val aspect: Float, private val rotation: I
         // Scia's wake thins and greys as the glaze glides over its light; under Show me's stand-in sun, it is the sun's
         val v = wasVeil * (1f - k) + veil * k
         s.sea?.veil = v
-        painter.draw(canvas, s, finish, b, disc, dpos[0], dpos[1], max(1f, s.dp * 1.05f), sparks, spark, tint = true,
+        painter.draw(canvas, s, shownFinish, b, disc, dpos[0], dpos[1], max(1f, s.dp * 1.05f), sparks, spark, tint = true,
             was = was, k = k, seen = VelaturaRules.spark(wasVeil) * (1f - k) + VelaturaRules.spark(veil) * k,
-            light = DiscPainter.light(finish, sky?.day != false, v, tint = true), wasBack = wasBack)
+            light = DiscPainter.light(shownFinish, sky?.day != false, v, tint = true), wasBack = wasBack)
         if (moving || gliding) postInvalidateOnAnimation()
         // Scia's water runs on, so there the show is over once its swells have passed
-        if ((!moving || s.sea?.quiet == true && !s.rising && s.empty == 0f) && !gliding) whenStill?.let { f -> whenStill = null; post { f() } }
+        if (!waiting && (!moving || s.sea?.quiet == true && !s.rising && s.empty == 0f) && !gliding) whenStill?.let { f -> whenStill = null; post { f() } }
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -227,17 +277,45 @@ class PictureTile(
     var chosen: Boolean,
     picHeightDp: Int,
     private val paintPicture: (Canvas, Int, Int) -> Unit,
+    /** Painted away from the page; false for a picture that must be made on it. */
+    private val bench: Boolean = true,
     onPick: () -> Unit,
 ) : LinearLayout(c) {
     private var cache: Bitmap? = null
+    /** Whether [cache] is out of date or not yet made, and the latest picture asked for. */
+    private var stale = true
+    @Volatile private var asked = 0
+    private var coming = false
+
+    private fun make(w: Int, h: Int) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { paintPicture(Canvas(it), w, h) }
+
+    /** The picture, or the one before it while the next is made. */
+    private fun picture(w: Int, h: Int): Bitmap? {
+        if (!stale && cache?.width == w && cache?.height == h) return cache
+        if (!bench) { cache?.recycle(); cache = make(w, h); stale = false; return cache }
+        if (!coming) {
+            coming = true
+            val mine = ++asked
+            Bench.tile {
+                if (mine != asked) return@tile
+                val b = runCatching { make(w, h) }.onFailure { android.util.Log.w("Solco", "tile", it) }.getOrNull()
+                post {
+                    if (mine != asked) { b?.recycle(); return@post }
+                    coming = false; stale = false
+                    if (b != null) { cache?.recycle(); cache = b; picture.invalidate() }
+                }
+            }
+        }
+        return cache
+    }
     private val name: TextView
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = Kit.CHAMPAGNE }
 
     private val picture = object : View(c) {
         override fun onDraw(canvas: Canvas) {
             if (width <= 0 || height <= 0) return
-            val b = cache ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { paintPicture(Canvas(it), width, height); cache = it }
-            canvas.drawBitmap(b, 0f, 0f, null)
+            val b = picture(width, height)
+            if (b != null) canvas.drawBitmap(b, 0f, 0f, null) else canvas.drawColor(0xFF15130F.toInt())
             if (chosen) {
                 val d = resources.displayMetrics.density
                 ring.strokeWidth = 2f * d
@@ -257,7 +335,7 @@ class PictureTile(
     fun refresh(isChosen: Boolean, repaint: Boolean) {
         chosen = isChosen
         name.setTextColor(if (chosen) Kit.CHAMPAGNE else Kit.MUTED)
-        if (repaint) { cache?.recycle(); cache = null }
+        if (repaint) { stale = true; coming = false; asked++ }
         picture.invalidate()
     }
 }

@@ -338,6 +338,10 @@ adb shell wm size reset
 
 adb logcat -d > logcat.txt
 grep -E "Solco|solco|AndroidRuntime|FATAL" logcat.txt > app-log.txt || true
+# Settings must always answer. This emulator has been seen to stall once by itself (build 152); more than that is the page
+STALLS=$(grep "ANR in Window" logcat.txt | grep -c com.fergusonconsultancy.solco || true)
+echo "- Solco stopped answering $STALLS times" | tee -a shapes.txt
+[ "$STALLS" -gt 1 ] && echo "::error::Solco's page stopped answering $STALLS times" | tee -a shapes.txt
 # A shape that hides the wallpaper or its action, or a turn that reads as a fold, fails the run
 if grep -q "::error::" shapes.txt 2>/dev/null; then
   echo "::error::a shape check failed; see shapes.txt in the release"
