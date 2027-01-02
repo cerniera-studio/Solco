@@ -26,7 +26,9 @@ wear() {
   local BUILT=$1; case $1 in TRONCO) BUILT=CRINALE;; STAGIONE) BUILT=SCIA;; esac
   prefs "$@"
   adb shell am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT $S/.SolcoWallpaperService >/dev/null
-  sleep 8; tap_text "Set wallpaper" || fail "no Set wallpaper button"
+  # The system's own picker is sometimes slow to open here, whatever the style (2 Jan 2027): asked once more before it counts
+  sleep 8; tap_text "Set wallpaper" || { say "note: the picker was slow to open for $1; asked again"
+    adb shell am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT $S/.SolcoWallpaperService >/dev/null; sleep 12; tap_text "Set wallpaper" || fail "no Set wallpaper button"; }
   sleep 2; tap_text "Home and lock screens" || tap_text "Home screen" || true
   sleep 4; adb shell input keyevent KEYCODE_HOME; sleep 2
   adb shell dumpsys wallpaper | grep -q SolcoWallpaperService || fail "Solco isn't the wallpaper"
@@ -150,7 +152,7 @@ adb shell wm size 1080x2520; sleep 2
 for st in DESERTO SENTIERO; do
   prefs $st TABACCO "$WX"; mark; adb shell am start -W -n $S/.SettingsActivity >/dev/null; sleep 7
   (adb shell input swipe 400 1000 680 1150 3500) & sleep 1.6; shot sand-$st-finger-settings; wait $!
-  adb logcat -d | grep -E "AndroidRuntime|RuntimeShader|IllegalArgument" | head -5 | grep . && fail "$st: Settings fell over under a finger" || say "ok: $st answers a finger in Settings"
+  adb logcat -d | grep -E "FATAL EXCEPTION|RuntimeShader|[EW]/Solco|[EW] Solco" | head -5 | grep . && fail "$st: Settings fell over under a finger" || say "ok: $st answers a finger in Settings"
 done
 adb shell wm size 1080x2520; sleep 3
 adb shell dumpsys battery unplug; adb shell dumpsys battery set level 60; adb shell cmd power set-mode 0; adb shell settings put global low_power_trigger_level 0

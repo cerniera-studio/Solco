@@ -130,6 +130,8 @@ class Scene(
      */
     var land: Land? = null
         private set
+    /** Whole sand with every loose grain home: nothing but the finger's furrow is worked out until a fold or the dawn. */
+    private var asleep = false
     /** Whether any loose grain is off its place, so there is something to draw over whole sand. */
     var adrift = false
         private set
@@ -541,6 +543,7 @@ class Scene(
     private val creaseFar: Float = if (creaseUpright) max(creaseAt, w - creaseAt) else max(creaseAt, h - creaseAt)
 
     fun rise(now: Long) {
+        asleep = false
         if (n == 0) return
         rising = true; riseT0 = now; risen = 0f; empty = 0f; folding = false
         kick.fill(0f); vx.fill(0f); vy.fill(0f)
@@ -585,6 +588,7 @@ class Scene(
      * On Scia a swell parts from the hinge. The others play their own fold (Indole, below).
      */
     fun stir(dir: Int, fast: Boolean, concentrato: Boolean, now: Long, depth: Float = .75f, linger: Float = .95f) {
+        asleep = false
         if (rising) return
         empty = if (fast && concentrato) depth else 0f
         decay = linger
@@ -827,7 +831,8 @@ class Scene(
             bowRf = hypot(bowX - cx, bowY - cy)
             energy = 1f
         }
-        for (i in 0 until n) {
+        // Whole sand with no grain off its place has none to look at: the finger moves the surface, not these
+        for (i in 0 until (if (asleep) 0 else n)) {
             if (kick[i] != 0f) {
                 if (now >= kickAt[i]) {
                     val dx = hx[i] - cx; val dy = hy[i] - cy
@@ -875,6 +880,7 @@ class Scene(
         }
         val filling = furrow?.step(dt * 16.67f) == true
         adrift = energy > .01f * dp || empty > 0f
+        if (land != null && !adrift && !asleep) { ox.fill(0f, 0, n); oy.fill(0f, 0, n); vx.fill(0f, 0, n); vy.fill(0f, 0, n); asleep = true }
         val moving = energy > .01f * dp || pressed || empty > 0f || breathing || filling
         if (!moving) { last = 0L; if (land != null) { ox.fill(0f, 0, n); oy.fill(0f, 0, n) } }
         return moving
