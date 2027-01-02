@@ -98,7 +98,7 @@ class SiparioActivity : Activity() {
         screen.section("Scene")
         val strip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         Act.values().forEachIndexed { i, a ->
-            val t = PictureTile(this, a.title, Prefs.act(this) == a, 196, { cv, w, h -> paintAct(cv, w, h, a) }) { pick(a) }
+            val t = PictureTile(this, a.title, Prefs.act(this) == a, 196, { cv, w, h -> paintAct(cv, w, h, a) }, bench = false) { pick(a) }
             tiles += a to t
             strip.addView(t, LinearLayout.LayoutParams(px(84), -2).apply { if (i > 0) leftMargin = px(10) })
         }

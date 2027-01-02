@@ -273,6 +273,34 @@ object SparkPainter {
 /** Concentrato on smooth sand: how far the scene falls into the dark when all its grain would have gone. */
 const val SAND_FALL = .6f
 
+/** The picture of the sand read back through a [Furrow]'s field, for Settings' live view; the wallpaper does the same in [SolcoRenderer]. */
+@android.annotation.TargetApi(33)
+private class Ploughed {
+    private val shader = android.graphics.RuntimeShader("""
+uniform shader sand;
+uniform shader press;
+uniform float cell;
+uniform float reach;
+uniform float a;
+half4 main(float2 p) {
+    float4 m = float4(press.eval(p / cell));
+    float2 went = (m.gb * 255.0 - 128.0) / 127.0 * reach;
+    half3 c = min(sand.eval(p - went).rgb * half(m.r * 2.5), half3(1.0));
+    return half4(c * half(a), half(a));
+}""")
+    private val paint = Paint().apply { shader = this@Ploughed.shader }
+    private var of: Bitmap? = null
+    fun draw(cv: Canvas, sand: Bitmap, field: Bitmap, fu: Furrow, alpha: Float) {
+        fun read(b: Bitmap) = android.graphics.BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { filterMode = android.graphics.BitmapShader.FILTER_MODE_LINEAR }
+        if (of !== sand) { shader.setInputShader("sand", read(sand)); of = sand }
+        // Numbers, not colours: read as they were written
+        shader.setInputBuffer("press", read(field))
+        shader.setFloatUniform("cell", fu.cell); shader.setFloatUniform("reach", fu.reach); shader.setFloatUniform("a", alpha)
+        paint.shader = shader
+        cv.drawRect(fu.left, fu.top, fu.right, fu.bottom, paint)
+    }
+}
+
 /** Draws a scene with a Canvas, for the settings preview and its tiles. The wallpaper uses the GPU. */
 class ScenePainter {
     private var buf = Array(6) { FloatArray(0) }
@@ -296,7 +324,23 @@ class ScenePainter {
             if (held < 1f) { cv.drawColor(f.ground or 0xFF000000.toInt()); landPaint.alpha = (held * 255).toInt() } else landPaint.alpha = 255
             if (wasBack != null && k < 1f) { cv.drawBitmap(wasBack, 0f, 0f, null); landPaint.alpha = (k * 255).toInt() }
             cv.drawBitmap(back, 0f, 0f, landPaint)
-            loose(cv, s, dot)
+            s.furrow?.let { fu ->
+                if (!fu.live) return@let
+                // Two, turn about: the one on the glass is never written to
+                turn = 1 - turn
+                val b = pressed[turn]?.takeIf { it.width == fu.cols && it.height == fu.rows } ?: Bitmap.createBitmap(fu.cols, fu.rows, Bitmap.Config.ARGB_8888).also { pressed[turn] = it }
+                if (relief.size != fu.cols * fu.rows) relief = IntArray(fu.cols * fu.rows)
+                if (android.os.Build.VERSION.SDK_INT >= 33 && cv.isHardwareAccelerated) {
+                    fu.field(relief)
+                    b.setPixels(relief, 0, fu.cols, 0, 0, fu.cols, fu.rows)
+                    (ploughed ?: Ploughed().also { ploughed = it }).draw(cv, back, b, fu, landPaint.alpha / 255f)
+                } else {
+                    fu.shade(relief)
+                    b.setPixels(relief, 0, fu.cols, 0, 0, fu.cols, fu.rows)
+                    cv.drawBitmap(b, null, RectF(0f, 0f, fu.cols * fu.cell, fu.rows * fu.cell), pressPaint)
+                }
+            }
+            if (s.adrift) loose(cv, s, dot)
         } else cv.drawBitmap(back, 0f, 0f, veil)
         if (buf[0].size < s.n * 2) buf = Array(6) { FloatArray(s.n * 2) }
         cnt.fill(0)
@@ -332,6 +376,12 @@ class ScenePainter {
     }
 
     private val landPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    /** A finger's furrow, as light and shade over the sand. */
+    private val pressed = arrayOfNulls<Bitmap>(2)
+    private var turn = 0
+    private var ploughed: Ploughed? = null
+    private var relief = IntArray(0)
+    private val pressPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private var flown = Array(0) { FloatArray(0) }
     private val fn = IntArray(24)
 

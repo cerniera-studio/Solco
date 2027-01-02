@@ -26,7 +26,9 @@ wear() {
   local BUILT=$1; case $1 in TRONCO) BUILT=CRINALE;; STAGIONE) BUILT=SCIA;; esac
   prefs "$@"
   adb shell am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT $S/.SolcoWallpaperService >/dev/null
-  sleep 8; tap_text "Set wallpaper" || fail "no Set wallpaper button"
+  # The system's own picker is sometimes slow to open here, whatever the style (2 Jan 2027): asked once more before it counts
+  sleep 8; tap_text "Set wallpaper" || { say "note: the picker was slow to open for $1; asked again"
+    adb shell am start -a android.service.wallpaper.CHANGE_LIVE_WALLPAPER --ecn android.service.wallpaper.extra.LIVE_WALLPAPER_COMPONENT $S/.SolcoWallpaperService >/dev/null; sleep 12; tap_text "Set wallpaper" || fail "no Set wallpaper button"; }
   sleep 2; tap_text "Home and lock screens" || tap_text "Home screen" || true
   sleep 4; adb shell input keyevent KEYCODE_HOME; sleep 2
   adb shell dumpsys wallpaper | grep -q SolcoWallpaperService || fail "Solco isn't the wallpaper"
@@ -140,6 +142,17 @@ for st in DESERTO ORMA SENTIERO; do
   adb logcat -d -s Solco:D | grep -q "kept picture" && say "ok: $st unfolds onto its kept picture" || fail "$st unfolded with no kept picture"
   sleep 12; shot sand-$st-rest; bare sand-$st-rest && fail "$st is bare ground at rest" || say "ok: $st stands"
   same && say "ok: $st is still at rest" || fail "$st moves at rest"
+  # A finger drawn slowly through it (2 Jan 2027): seen ploughing, then closing, then still again, and answered by the motor
+  (adb shell input swipe 500 1900 1400 1500 3500) & sleep 1.6; shot sand-$st-finger; wait $!; shot sand-$st-finger-after
+  sleep 9; same && say "ok: $st closes after a finger" || fail "$st never settles after a finger"
+done
+adb shell dumpsys vibrator_manager 2>/dev/null | grep -i "$S" | tail -4 | cut -c1-400 | tee -a home.txt
+# The same in Settings' live view, which reads the picture through another program
+adb shell wm size 1080x2520; sleep 2
+for st in DESERTO SENTIERO; do
+  prefs $st TABACCO "$WX"; mark; adb shell am start -W -n $S/.SettingsActivity >/dev/null; sleep 7
+  (adb shell input swipe 400 1000 680 1150 3500) & sleep 1.6; shot sand-$st-finger-settings; wait $!
+  adb logcat -d | grep -E "FATAL EXCEPTION|RuntimeShader|[EW]/Solco|[EW] Solco" | head -5 | grep . && fail "$st: Settings fell over under a finger" || say "ok: $st answers a finger in Settings"
 done
 adb shell wm size 1080x2520; sleep 3
 adb shell dumpsys battery unplug; adb shell dumpsys battery set level 60; adb shell cmd power set-mode 0; adb shell settings put global low_power_trigger_level 0

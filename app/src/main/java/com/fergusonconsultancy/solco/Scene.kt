@@ -130,6 +130,14 @@ class Scene(
      */
     var land: Land? = null
         private set
+    /** Whole sand with every loose grain home: nothing but the finger's furrow is worked out until a fold or the dawn. */
+    private var asleep = false
+    /** Whether any loose grain is off its place, so there is something to draw over whole sand. */
+    var adrift = false
+        private set
+    /** Where a finger has pressed that sand, until it fills again. */
+    var furrow: Furrow? = null
+        private set
     /** Which of the sand's tones each of those grains takes, read from the picture beneath it (see [Backdrop]). */
     var tone = ByteArray(0)
 
@@ -263,7 +271,7 @@ class Scene(
     private fun lie(): Land {
         val lat = Sky.place.lat.toFloat()
         val top = min(90f, 90f - abs(lat) + (if (skyAt?.day == false) 28.6f else 23.44f))
-        return Land(w, h, dp, style, cover, skyAt, weather, lat < 0f, top).also { land = it; tone = ByteArray(cap) }
+        return Land(w, h, dp, style, cover, skyAt, weather, lat < 0f, top).also { land = it; tone = ByteArray(cap); furrow = Furrow(it) }
     }
     /** As many grains as the moving sand needs: fine, and never the whole surface. */
     private val loose: Int get() = (cap * .5f).toInt()
@@ -535,6 +543,7 @@ class Scene(
     private val creaseFar: Float = if (creaseUpright) max(creaseAt, w - creaseAt) else max(creaseAt, h - creaseAt)
 
     fun rise(now: Long) {
+        asleep = false
         if (n == 0) return
         rising = true; riseT0 = now; risen = 0f; empty = 0f; folding = false
         kick.fill(0f); vx.fill(0f); vy.fill(0f)
@@ -579,6 +588,7 @@ class Scene(
      * On Scia a swell parts from the hinge. The others play their own fold (Indole, below).
      */
     fun stir(dir: Int, fast: Boolean, concentrato: Boolean, now: Long, depth: Float = .75f, linger: Float = .95f) {
+        asleep = false
         if (rising) return
         empty = if (fast && concentrato) depth else 0f
         decay = linger
@@ -762,7 +772,11 @@ class Scene(
             pressed = true; lastX = x; lastY = y
             return
         }
+        val fu = furrow
+        fu?.touch(x, y, down)
         if (!down) { pressed = false; return }
+        // On whole sand it is the surface itself that moves, grain and all; no loose grain is thrown over it
+        if (fu != null) { pressed = true; lastX = x; lastY = y; return }
         val rho = 64f * dp; val rho2 = rho * rho
         val mvx = if (pressed) x - lastX else 0f
         val mvy = if (pressed) y - lastY else 0f
@@ -787,6 +801,7 @@ class Scene(
         // The true time since the last frame, for Scia; half a second at most, so a screen that was off isn't counted
         val real = if (last == 0L) .01667f else ((now - last) / 1000f).coerceIn(.001f, .5f)
         last = now
+        if (rising || folding) { adrift = true; furrow?.step(dt * 16.67f) }
         if (rising) { settle(now); if (!rising) last = 0L; return true }
         if (folding) { fold(now); if (!folding) last = 0L; return true }
         sea?.let {
@@ -816,7 +831,8 @@ class Scene(
             bowRf = hypot(bowX - cx, bowY - cy)
             energy = 1f
         }
-        for (i in 0 until n) {
+        // Whole sand with no grain off its place has none to look at: the finger moves the surface, not these
+        for (i in 0 until (if (asleep) 0 else n)) {
             if (kick[i] != 0f) {
                 if (now >= kickAt[i]) {
                     val dx = hx[i] - cx; val dy = hy[i] - cy
@@ -862,7 +878,10 @@ class Scene(
                 oy[i] = 2.6f * dp * f * sin(t * 1.1f + hx[i] / (w * .18f)) + oy[i] * .2f
             }
         }
-        val moving = energy > .01f * dp || pressed || empty > 0f || breathing
+        val filling = furrow?.step(dt * 16.67f) == true
+        adrift = energy > .01f * dp || empty > 0f
+        if (land != null && !adrift && !asleep) { ox.fill(0f, 0, n); oy.fill(0f, 0, n); vx.fill(0f, 0, n); vy.fill(0f, 0, n); asleep = true }
+        val moving = energy > .01f * dp || pressed || empty > 0f || breathing || filling
         if (!moving) { last = 0L; if (land != null) { ox.fill(0f, 0, n); oy.fill(0f, 0, n) } }
         return moving
     }

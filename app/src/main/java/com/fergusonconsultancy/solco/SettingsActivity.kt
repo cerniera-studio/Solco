@@ -221,6 +221,10 @@ class SettingsActivity : Activity() {
         // Concentrato and its choices; Show me plays a fast fold on the wallpaper above
         screen.section("Motion", Tier.LOOK)
         screen.add(concentratoCard("A fast fold leaves the bands emptier for a moment, then they fill back in.") { showFlick() })
+        screen.add(Card(this).apply {
+            row(Row(this@SettingsActivity, "Feel the sand", "On Deserto, Orma and Sentiero the phone answers your finger: faintly for the grain, a little more at each ripple or raked line. Flicking between home screens stays silent.",
+                Toggle(this@SettingsActivity, Prefs.feel(this@SettingsActivity)) { Prefs.setFeel(this@SettingsActivity, it) }))
+        }, px(14))
         // Quiete (31 Dec 2026): on unless turned off
         quiete = QuieteCard(this)
         screen.add(quiete!!.view, px(14))
